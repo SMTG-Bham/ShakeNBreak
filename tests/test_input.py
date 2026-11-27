@@ -2288,6 +2288,90 @@ class InputTestCase(unittest.TestCase):
                 for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
+    def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None, max_nn_dist=3.0):
+        """
+        Check that -40% bond distortions (with no rattling) from ``dist`` are centred on the true defect
+        site (``true_frac_coords[name]``, or ``sc_defect_frac_coords`` if not given), and that the
+        metadata site / distorted atom indices match the sorted structure (as written to VASP files and
+        parsed by SnB).
+        """
+        distorted, metadata = dist.apply_distortions(verbose=False)
+        for name, defect_dict in distorted.items():
+            true_fc = (true_frac_coords or {}).get(name, dist.defects_dict[name][0].sc_defect_frac_coords)
+            defect_md = metadata["defects"][name]
+            for charge, charge_dict in defect_dict["charges"].items():
+                unperturbed = charge_dict["structures"]["Unperturbed"]
+                sorted_unperturbed = unperturbed.get_sorted_structure()
+
+                def dist_from_defect(struct, idx, true_fc=true_fc):
+                    return struct.lattice.get_all_distances(true_fc, struct[idx].frac_coords)[0][0]
+
+                assert (
+                    unperturbed.lattice.get_all_distances(true_fc, defect_md["unique_site"])[0][0] < 0.01
+                )
+                if (site_idx := defect_md.get("defect_site_index")) is not None:  # not for vacancies
+                    assert dist_from_defect(sorted_unperturbed, site_idx) < 0.01
+                if distorted_struct := charge_dict["structures"]["distortions"].get(
+                    "Bond_Distortion_-40.0%"
+                ):
+                    moved = [
+                        i for i, s in enumerate(distorted_struct) if s.distance(unperturbed[i]) > 1e-3
+                    ]
+                    assert moved  # no rattling (stdev=0), so only the distorted NNs move
+                    assert all(dist_from_defect(unperturbed, i) < max_nn_dist for i in moved)
+                    md_atom_idxs = [i for i, _el in defect_md["charges"][charge]["distorted_atoms"]]
+                    assert len(md_atom_idxs) == len(moved)
+                    assert all(dist_from_defect(sorted_unperturbed, i) < max_nn_dist for i in md_atom_idxs)
+
+    def test_defect_gen_distortions_centred_on_defect(self):
+        """
+        Test that bond distortions of ``DefectsGenerator`` defects are centred on the (true) defect site,
+        despite their ``Defect`` objects being primitive-cell (so ``defect_site_index`` doesn't match the
+        supercell).
+        """
+        dist = input.Distortions(self.cdte_doped_reduced_defect_gen, bond_distortions=[-0.4], stdev=0)
+        self._check_distortions_centred_on_defect(dist)  # NNs ~2.7-2.8 Å away
+
+    def test_identify_defect_averaged_bulk_oxi_states(self):
+        """
+        Test that mixed-valence bulk oxidation states are averaged per element and rounded (with a
+        warning) for the defect oxidation state, without modifying the input bulk.
+        """
+        bulk = self.CdTe_bulk_struc.copy()  # decorate with mixed Cd3+ / Cd1+ (average Cd2+):
+        bulk.add_oxidation_state_by_site(
+            [-2 if s.specie.symbol == "Te" else 3 - 2 * (i % 2) for i, s in enumerate(bulk)]
+        )
+        v_cd = Structure.from_file(os.path.join(self.VASP_CDTE_DATA_DIR, "CdTe_V_Cd_POSCAR"))
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            defect = input.identify_defect(v_cd, bulk)
+        assert defect.oxi_state == -2  # vacated site is Cd3+, but averaged to Cd2+
+        assert any("averaged and rounded per element (Cd: [1, 3] -> +2)" in str(i.message) for i in w)
+        assert bulk[0].specie.oxi_state == 3  # input not modified
+
+    def test_distortions_non_diagonal_sc_without_sc_defect_frac_coords(self):
+        """
+        Test defect site determination and bond distortions for ``DefectEntry``s without
+        ``sc_defect_frac_coords``, in a non-diagonal supercell (where the reference bulk supercell for
+        site-matching must match the defect supercell basis).
+        """
+        bulk = Structure.from_file(os.path.join(self.VASP_DIR, "non_diagonal_ZnS_supercell_POSCAR"))
+        for edit in [  # S_Zn, Zn_S and v_Zn (sites 0 and 32 are Zn and S)
+            lambda s: s.replace(0, "S"),
+            lambda s: s.replace(32, "Zn"),
+            lambda s: s.remove_sites([0]),
+        ]:
+            defect_struct = bulk.copy()
+            edit(defect_struct)
+            defect = input.identify_defect(defect_struct, bulk)
+            defect_entry = input._get_defect_entry_from_defect(defect, 0)
+            defect_entry.sc_defect_frac_coords = None
+            dist = input.Distortions([defect_entry], bond_distortions=[-0.4], stdev=0)
+            true_frac_coords = {next(iter(dist.defects_dict)): defect.site.frac_coords}
+            self._check_distortions_centred_on_defect(
+                dist, true_frac_coords, max_nn_dist=2.5
+            )  # NNs 2.35 Å
+
     def _check_agsbte2_files(self, folder_name, mock_print, w, charge_state=-2):
         # check if expected folders were created:
         assert os.path.exists(f"{folder_name}")
