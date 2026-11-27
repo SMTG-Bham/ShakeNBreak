@@ -21,7 +21,7 @@ from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeou
 from doped.generation import DefectsGenerator, name_defect_entries
 from doped.utils import _ignore_pmg_warnings
 from doped.utils.efficiency import StructureMatcher_scan_stol
-from doped.utils.parsing import get_defect_type_and_composition_diff, get_defect_type_and_site_indices
+from doped.utils.parsing import get_defect_site_indices, guess_defect_type_from_composition_diff
 from doped.vasp import DefectDictSet  # TODO: Update after doped.io refactor (& doped.vasp usage in tests)
 from monty.json import MontyDecoder
 from monty.serialization import dumpfn, loadfn
@@ -762,9 +762,7 @@ def identify_defect(
     try:
         with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
             warnings.filterwarnings("ignore", ".*parameter ordering")
-            defect_type, _comp_diff = get_defect_type_and_composition_diff(
-                defect_structure, bulk_structure
-            )
+            defect_type = guess_defect_type_from_composition_diff(defect_structure, bulk_structure)
     except RuntimeError as exc:
         raise ValueError(
             "Could not identify defect type from number of sites in structure: "
@@ -945,8 +943,8 @@ def identify_defect(
     try:
         with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
             warnings.filterwarnings("ignore", ".*parameter ordering")
-            _defect_type, missing_bulk_site_indices, additional_defect_site_indices = (
-                get_defect_type_and_site_indices(defect_structure, bulk_structure)
+            missing_bulk_site_indices, additional_defect_site_indices = get_defect_site_indices(
+                defect_structure, bulk_structure
             )
             # TODO: Update to use missing_bulk_site_indices and additional_defect_site_indices to handle
             #  defect complexes (e.g. like https://www.nature.com/articles/s41524-026-02192-w); for now
