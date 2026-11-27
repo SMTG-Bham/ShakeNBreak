@@ -566,7 +566,7 @@ def generate_all(
     def parse_defect_position(defect_name, defect_settings):
         if defect_settings and defect_name in defect_settings:
             defect_index = defect_settings.get(defect_name).get("defect_index")
-            if defect_index:
+            if defect_index is not None:
                 return int(defect_index), None
             defect_coords = defect_settings.get(defect_name).get("defect_coords")
             return None, defect_coords

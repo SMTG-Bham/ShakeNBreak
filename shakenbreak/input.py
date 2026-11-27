@@ -21,12 +21,11 @@ from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeou
 from doped.generation import DefectsGenerator, name_defect_entries
 from doped.utils import _ignore_pmg_warnings
 from doped.utils.efficiency import StructureMatcher_scan_stol
-from doped.utils.parsing import get_defect_site_indices, guess_defect_type_from_composition_diff
+from doped.utils.parsing import guess_defect_type_from_composition_diff
 from doped.vasp import DefectDictSet  # TODO: Update after doped.io refactor (& doped.vasp usage in tests)
 from monty.json import MontyDecoder
 from monty.serialization import dumpfn, loadfn
 from pymatgen.analysis.defects import thermo
-from pymatgen.analysis.defects.supercells import get_sc_fromstruct
 from pymatgen.core.entries import ComputedStructureEntry
 from pymatgen.core.structure import Composition, PeriodicSite, Structure
 from pymatgen.core.structure_matcher import ElementComparator
@@ -542,6 +541,17 @@ def _get_bulk_defect_site(
     )
 
 
+def _get_nearest_site_index(structure: Structure, frac_coords, element: str | None = None) -> int:
+    """
+    Get the index of the site in ``structure`` (of ``element``, if specified)
+    nearest to ``frac_coords``.
+    """
+    dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords)[0]
+    if element is not None:
+        dists[[site.specie.symbol != element for site in structure]] = np.inf
+    return int(np.argmin(dists))
+
+
 def _get_defect_site(
     defect_entry: DefectEntry,
 ) -> PeriodicSite:
@@ -754,20 +764,18 @@ def identify_defect(
 
     Returns: :obj:`Defect`
     """
-    # Note: Could replace much of the code in this function with the ``defect_from_structures`` /
-    # ``defect_and_info_from_structures`` functions from doped if we wanted, but works fine as is,
-    # and this would require a bit of work (handling of the defect index / coords inputs, using the
-    # supercell rather than primitive cell structures, for then creating the defect entries downstream etc)
+    # Note: doped's ``defect_from_structures`` / ``defect_and_info_from_structures`` aren't used here, as
+    # they return a primitive-cell ``Defect`` (SnB uses a supercell ``Defect``) and don't support
+    # user-specified sites (``defect_coords`` / ``defect_index``).
     # identify defect site, structural information, and create defect object:
-    try:
-        with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
-            warnings.filterwarnings("ignore", ".*parameter ordering")
-            defect_type = guess_defect_type_from_composition_diff(defect_structure, bulk_structure)
-    except RuntimeError as exc:
+    with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
+        warnings.filterwarnings("ignore", ".*parameter ordering")
+        defect_type = guess_defect_type_from_composition_diff(defect_structure, bulk_structure)
+    if defect_type == "complex":
         raise ValueError(
             "Could not identify defect type from number of sites in structure: "
             f"{len(bulk_structure)} in bulk vs. {len(defect_structure)} in defect?"
-        ) from exc
+        )
 
     # remove oxidation states before site-matching
     defect_struct = defect_structure.copy()  # copy to prevent overwriting original structures
@@ -775,26 +783,41 @@ def identify_defect(
     defect_struct.remove_oxidation_states()
     bulk_struct.remove_oxidation_states()
 
-    _bulk_oxi_states = False
+    # get bulk oxi states for the Defect (from which doped guesses the defect oxi state), using those of
+    # the input bulk if set, otherwise guessing them. One per element (averaged over sites, so
+    # mixed-valence site assignments don't break site symmetries), rounded to integers (e.g. Fe2.67+ in
+    # Fe3O4 -> Fe3+) to give integer defect oxi states:
+    bulk_oxi_states = None
     if oxi_state is None:
-        if all(hasattr(site.specie, "oxi_state") for site in bulk_struct.sites) and all(
-            isinstance(site.specie.oxi_state, (int, float)) for site in bulk_struct.sites
+        if all(
+            isinstance(getattr(site.specie, "oxi_state", None), (int, float)) for site in bulk_structure
         ):
-            _bulk_oxi_states = {el.symbol: el.oxi_state for el in bulk_struct.composition.elements}
-        else:  # try guessing bulk oxi states now, before Defect initialisation:
-            if bulk_struct_w_oxi := guess_and_set_oxi_states_with_timeout(
-                bulk_struct, break_early_if_expensive=True
-            ):
-                _bulk_oxi_states = {
-                    el.symbol: el.oxi_state for el in bulk_struct_w_oxi.composition.elements
-                }
+            bulk_w_oxi = bulk_structure
+        else:
+            bulk_w_oxi = guess_and_set_oxi_states_with_timeout(bulk_struct, break_early_if_expensive=True)
+        if bulk_w_oxi:
+            site_oxi_states = {el: [] for el in bulk_w_oxi.symbol_set}
+            for site in bulk_w_oxi:
+                site_oxi_states[site.specie.symbol].append(site.specie.oxi_state)
+            bulk_oxi_states = {el: round(sum(oxis) / len(oxis)) for el, oxis in site_oxi_states.items()}
+            if averaged := [  # mixed-valence and/or fractional oxi states
+                f"{el}: {sorted({round(oxi, 2) for oxi in oxis})} -> {bulk_oxi_states[el]:+}"
+                for el, oxis in site_oxi_states.items()
+                if set(oxis) != {bulk_oxi_states[el]}
+            ]:
+                warnings.warn(
+                    f"Mixed-valence and/or fractional bulk oxidation states were averaged and rounded per "
+                    f"element ({', '.join(averaged)}) to determine the defect oxidation state (and thus "
+                    f"default charge states). If this is unreasonable, set the defect charge states "
+                    f"manually."
+                )
 
     bulk_site_index = None
     defect_site_index = None
 
-    if defect_type == "vacancy" and defect_index:  # defect_index should correspond to bulk struct
+    if defect_type == "vacancy" and defect_index is not None:  # defect_index should correspond to bulk
         bulk_site_index = defect_index
-    elif defect_index:  # defect_index should correspond to defect struct
+    elif defect_index is not None:  # defect_index should correspond to defect struct
         if defect_type == "interstitial":
             defect_site_index = defect_index
         if defect_type == "substitution":  # also want bulk site index for substitutions,
@@ -940,21 +963,22 @@ def identify_defect(
     auto_matching_bulk_site_index = None
     auto_matching_defect_site_index = None
 
+    from doped.analysis import defect_site_from_structures  # imported here as slow (imports ``mp_api``)
+
     try:
         with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
             warnings.filterwarnings("ignore", ".*parameter ordering")
-            missing_bulk_site_indices, additional_defect_site_indices = get_defect_site_indices(
-                defect_structure, bulk_structure
+            # TODO: Update to handle defect complexes (e.g. like
+            #  https://www.nature.com/articles/s41524-026-02192-w); for now assuming single point defect
+            auto_matching = defect_site_from_structures(  # all info (with site indices) can be slow for...
+                defect_struct, bulk_struct, return_all_info=defect_type != "interstitial"
+            )  # ...interstitials (runs interstitial site generation), so only site returned for these
+        if defect_type == "interstitial":  # returned site is the interstitial site in defect_struct
+            auto_matching_defect_site_index = _get_nearest_site_index(
+                defect_struct, auto_matching.frac_coords
             )
-            # TODO: Update to use missing_bulk_site_indices and additional_defect_site_indices to handle
-            #  defect complexes (e.g. like https://www.nature.com/articles/s41524-026-02192-w); for now
-            #  just taking first of each and assuming single point defect:
-            auto_matching_bulk_site_index = (
-                missing_bulk_site_indices[0] if missing_bulk_site_indices else None
-            )
-            auto_matching_defect_site_index = (
-                additional_defect_site_indices[0] if additional_defect_site_indices else None
-            )
+        else:
+            auto_matching_defect_site_index, auto_matching_bulk_site_index = auto_matching[3:5]
 
     except Exception as exc:
         # failed auto-site matching, rely on user input or raise error if no user input
@@ -1031,15 +1055,18 @@ def identify_defect(
                     f"Will use user-specified site: {_site_info(defect_site)}."
                 )
 
-    if _bulk_oxi_states:
-        bulk_structure.add_oxidation_state_by_element(_bulk_oxi_states)
+    if bulk_oxi_states:
+        bulk_structure = bulk_structure.copy()  # don't modify input structure
+        bulk_structure.add_oxidation_state_by_element(bulk_oxi_states)
 
     for_monty_defect = {
         "@module": "doped.core",
         "@class": defect_type.capitalize(),
         "structure": bulk_structure,
         "site": defect_site,
-        "oxi_state": oxi_state if _bulk_oxi_states else "Undetermined",
+        "oxi_state": (  # None -> doped guesses from bulk oxi states
+            "Undetermined" if oxi_state is None and not bulk_oxi_states else oxi_state
+        ),
     }
     return MontyDecoder().process_decoded(for_monty_defect)
 
@@ -1176,14 +1203,8 @@ def _find_sc_defect_coords(defect_entry):
     frac_coords = defect_entry.sc_defect_frac_coords
     if frac_coords is None:
         defect_sc = defect_entry.sc_entry.structure
-        bulk_prim = defect_entry.defect.structure
-        sc_mat = get_sc_fromstruct(
-            bulk_prim,
-            min_atoms=len(defect_sc) - 3,  # 3 atom tolerance in case defect complex
-            max_atoms=len(defect_sc) + 3,
-            min_length=min(defect_sc.lattice.abc),
-            force_diagonal=False,
-        )
+        bulk_prim = defect_entry.defect.structure  # primitive or supercell, depending on Defect origin
+        sc_mat = np.rint(defect_sc.lattice.matrix @ np.linalg.inv(bulk_prim.lattice.matrix)).astype(int)
         bulk_sc = bulk_prim * sc_mat
         # Identify defect frac coords
         defect = identify_defect(
@@ -1339,10 +1360,10 @@ def distort_and_rattle_defect_entry(
             **mc_rattle_kwargs,
         )
 
-    defect_site_index = defect_object.defect_site_index  # defect_object indexing matches defect_structure
-
-    if defect_site_index is None:
-        raise ValueError("Defect lacks defect_site_index!")
+    # take the site of the defect element nearest ``sc_defect_frac_coords``:
+    defect_site_index = _get_nearest_site_index(
+        defect_structure, defect_entry.sc_defect_frac_coords, defect_object.site.specie.symbol
+    )
 
     return distort_and_rattle(
         structure=defect_structure,
@@ -2410,21 +2431,20 @@ class Distortions:
                     "distortions": dict(defect_distorted_structures["distortions"].items()),
                 }
 
-                # Store distortion parameters/info in self.distortion_metadata
-                defect_site_index = defect_distorted_structures["distortion_parameters"].get(
-                    "defect_site_index"
-                )
-                distorted_atoms = defect_distorted_structures["distortion_parameters"].get(
-                    "distorted_atoms", None
-                )
+                # Store distortion parameters/info in self.distortion_metadata, with atom indices for the
+                # _sorted_ structure (as written to VASP files and parsed with ``io.parse_structure``):
+                unperturbed = defect_distorted_structures["Unperturbed"].sc_entry.structure
+                to_sorted = np.argsort(sorted(range(len(unperturbed)), key=unperturbed.__getitem__))
+                params = defect_distorted_structures["distortion_parameters"]
+                site_idx, dist_atoms = params.get("defect_site_index"), params.get("distorted_atoms")
                 self.distortion_metadata = self._update_distortion_metadata(
                     distortion_metadata=self.distortion_metadata,
                     defect_name=defect_name,
                     charge=charge,
                     num_nearest_neighbours=num_nearest_neighbours,
-                    distorted_atoms=distorted_atoms,
+                    distorted_atoms=dist_atoms and [[int(to_sorted[i]), el] for i, el in dist_atoms],
                     defect_type=defect_type,
-                    defect_site_index=defect_site_index,
+                    defect_site_index=None if site_idx is None else int(to_sorted[site_idx]),
                 )
 
         return distorted_defects_dict, self.distortion_metadata
