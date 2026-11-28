@@ -1249,7 +1249,6 @@ def write_groundstate_structure(
                 # _only_ if energies file already exists
                 warnings.simplefilter("ignore", category=UserWarning)
             energies_file = parse_energies(defect_species, output_path, verbose=verbose)
-            defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed
 
         if energies_file is None:
             warnings.warn(
@@ -1257,6 +1256,7 @@ def write_groundstate_structure(
                 f"defect species"
             )
             return
+        defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed
 
         # Get ground state distortion
         _, _, gs_distortion = analysis._sort_data(energies_file=energies_file, verbose=False)

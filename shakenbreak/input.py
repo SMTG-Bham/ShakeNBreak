@@ -101,6 +101,7 @@ def _write_distortion_metadata(
     """
     filepath = os.path.join(output_path, filename)
     if os.path.exists(filepath):
+        current_datetime = dt.datetime.now().strftime("%Y-%m-%d-%H-%M")  # for renaming old metadata file
         try:
             old_metadata = loadfn(os.path.join(output_path, "distortion_metadata.json"))
             if old_metadata:  # convert charge keys back to integers (converted to strings when saved to /
@@ -115,10 +116,6 @@ def _write_distortion_metadata(
                     }
 
             if old_metadata and old_metadata != new_metadata:
-                current_datetime = dt.datetime.now().strftime(
-                    "%Y-%m-%d-%H-%M"
-                )  # current time for renaming old metadata file
-
                 # if new/old metadata are subsets of one another, then combine quietly and don't write
                 # new file:
                 are_subsets = new_metadata["distortion_parameters"] == old_metadata[
@@ -264,10 +261,11 @@ def _write_distortion_metadata(
                             defect
                         ]  # else add new entry
         except KeyError:
-            os.replace(  # ensure previous file saved over, even if subset
-                filepath,
-                os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
-            )
+            if os.path.exists(filepath):  # ensure previous file saved over (if not already renamed)
+                os.replace(
+                    filepath,
+                    os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
+                )
             warnings.warn(
                 f"There was a problem when combining old and new metadata files! Will only write "
                 f"new metadata to {filepath}."

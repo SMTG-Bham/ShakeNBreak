@@ -3,6 +3,7 @@
 import contextlib
 import fnmatch
 import os
+import shlex
 import sys
 import warnings
 from copy import deepcopy
@@ -725,8 +726,8 @@ def run(submit_command, job_script, job_name_option, verbose):
         job_name_option = "-N"
 
     call(
-        f"{os.path.dirname(__file__)}/SnB_run.sh {optional_flags} {submit_command} {job_script} "
-        f"{job_name_option}",
+        f"{shlex.quote(os.path.dirname(__file__) + '/SnB_run.sh')} {optional_flags} {submit_command} "
+        f"{job_script} {job_name_option}",
         shell=True,
     )
 
@@ -901,6 +902,7 @@ def analyse(defect, path, code, ref_struct, verbose):
         for defect in defect_dirs:
             print(f"\nAnalysing {defect}...")
             analyse_single_defect(defect, path, code, ref_struct, verbose)
+        return
 
     defect = os.path.normpath(defect)  # remove trailing slash if present
     # Check if defect present in path:

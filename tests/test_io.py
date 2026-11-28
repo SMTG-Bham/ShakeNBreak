@@ -1,6 +1,8 @@
 """Tests for the ``shakenbreak.io`` module."""
 
 import os
+import shutil
+import tempfile
 import unittest
 import warnings
 
@@ -8,10 +10,17 @@ import warnings
 from doped.utils.efficiency import Composition as doped_Composition
 from doped.utils.efficiency import IStructure as doped_IStructure
 from doped.utils.efficiency import PeriodicSite as doped_PeriodicSite
+from monty.serialization import loadfn
 from pymatgen.core.structure import Composition, IStructure, PeriodicSite, Structure
 
 from shakenbreak.analysis import _cached_calculate_atomic_disp
-from shakenbreak.io import parse_fhi_aims_input, parse_qe_input, read_structure_w_ase, read_vasp_structure
+from shakenbreak.io import (
+    parse_energies,
+    parse_fhi_aims_input,
+    parse_qe_input,
+    read_structure_w_ase,
+    read_vasp_structure,
+)
 
 Composition.__instances__ = {}
 Composition.__eq__ = doped_Composition.__eq__
@@ -133,3 +142,17 @@ class IoTestCase(unittest.TestCase):
             "relax_geometry": ["bfgs", 0.001],
         }
         assert test_params == params
+
+    def test_parse_energies_output_filename(self):
+        """Test ``parse_energies`` using ``filename`` when the default output file is absent."""
+        for code, subdir, default_output in [
+            ("espresso", "quantum_espresso", "espresso.out"),
+            ("cp2k", "cp2k", "relax.out"),
+            ("fhi-aims", "fhi_aims", "aims.out"),
+        ]:
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copytree(f"{self.DATA_DIR}/{subdir}/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")
+                dist_dir = f"{tmp}/vac_1_Cd_0/Bond_Distortion_30.0%"
+                os.rename(f"{dist_dir}/{default_output}", f"{dist_dir}/custom.out")
+                energies_file = parse_energies("vac_1_Cd_0", tmp, code=code, filename="custom.out")
+                assert loadfn(energies_file) == loadfn(f"{tmp}/vac_1_Cd_0/test_vac_1_Cd_0.yaml")

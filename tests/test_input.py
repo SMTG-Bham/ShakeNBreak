@@ -3086,6 +3086,29 @@ class InputTestCase(unittest.TestCase):
         # The input_file option is tested through the test for `generate_all()`
         # (in `test_cli.py`)
 
+    def test_write_distortion_metadata_uncombinable(self):
+        """Test ``_write_distortion_metadata`` with old metadata files which can't be combined."""
+        dist_params = {"bond_distortions": [0.3]}
+        new_metadata = {
+            "distortion_parameters": dist_params,
+            "defects": {"v_Cd": {"charges": {0: {"distortion_parameters": dist_params}}}},
+        }
+        for old_metadata in [  # KeyError before / after the old file is renamed
+            {"distortion_parameters": dist_params},  # no "defects"
+            {  # no per-charge "distortion_parameters"
+                "distortion_parameters": {"bond_distortions": [0.5]},
+                "defects": {"v_Cd": {"charges": {0: {}}}},
+            },
+        ]:
+            with tempfile.TemporaryDirectory() as tmp:
+                dumpfn(old_metadata, f"{tmp}/distortion_metadata.json")
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    input._write_distortion_metadata(new_metadata, output_path=tmp)
+                assert any("problem when combining old and new metadata" in str(i.message) for i in w)
+                assert loadfn(f"{tmp}/distortion_metadata.json")["distortion_parameters"] == dist_params
+                assert len(os.listdir(tmp)) == 2  # old file renamed
+
     def test_write_castep_files(self):
         """Test method write_castep_files."""
         oxidation_states = {"Cd": +2, "Te": -2}

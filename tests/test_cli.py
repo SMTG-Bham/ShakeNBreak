@@ -374,8 +374,8 @@ class CLITestCase(unittest.TestCase):
             "%Y-%m-%d-%H"
         )  # keep copy of old metadata file
         assert (  # warning and renaming old metadata file as rattle settings differ
-            "There is a previous version of ./distortion_metadata.json with differences to the "
-            "current `distortion_metadata`. Will rename old metadata file to "
+            f"There is a previous version of {os.path.join('.', 'distortion_metadata.json')} with "
+            f"differences to the current `distortion_metadata`. Will rename old metadata file to "
             f"distortion_metadata_{current_datetime_wo_minutes}"
             # skipping minutes comparison in case this changes between test and check
             in result.output
@@ -2553,6 +2553,9 @@ Chosen VASP error message: {error_string}
         _parse_v_Ti_and_check_output()
         print("Testing snb-parse, -v")
         _parse_v_Ti_and_check_output(verbose=True)
+        print("Testing snb-parse with trailing slash")  # e.g. from tab-completion
+        result, _, _, _ = self._run_cli(["parse", "-d", f"{defect}/", "-p", self.EXAMPLE_RESULTS])
+        assert result.exit_code == 0
 
         [
             os.remove(f"{self.EXAMPLE_RESULTS}/{defect}/{file}")
@@ -3165,7 +3168,8 @@ Chosen VASP error message: {error_string}
             str(warning.message) == "No output file in Bond_Distortion_10.0% directory" for warning in w
         )
         assert "Comparing structures to Unperturbed..." in result.output
-        assert f"Saved results to {os.path.join(os.getcwd(), defect_name)}.csv" in result.output
+        csv_path = f"{os.path.dirname(os.getcwd())}/{defect_name}/{defect_name}.csv"  # as printed by CLI
+        assert f"Saved results to {csv_path}" in result.output
         assert os.path.exists(f"{defect_name}.csv")
         assert os.path.exists(f"{defect_name}.yaml")
         os.remove(f"{defect_name}.csv")
@@ -3175,6 +3179,7 @@ Chosen VASP error message: {error_string}
         # Test no exception when run with no arguments in top-level folder
         os.chdir(self.EXAMPLE_RESULTS)
         result, _, _, _ = self._run_cli(["analyse"])
+        assert result.output.count("Saved results to") == result.output.count("\nAnalysing ")  # no repeats
         assert not any(os.path.exists(i) for i in os.listdir() if i.endswith((".csv", ".yaml")))
         assert os.path.exists("v_Ti_0/v_Ti_0.csv")  # parsed successfully
         os.chdir(file_path)
