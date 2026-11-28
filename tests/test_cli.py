@@ -1387,6 +1387,18 @@ nonsense_key: nonsense_value"""
         )
         self.tearDown()
 
+    def test_snb_generate_all_decorated_bulk(self):
+        """Test that ``generate_all`` uses the oxidation states of a decorated bulk, like ``generate``."""
+        os.mkdir("pesky_defects")
+        shutil.copyfile(f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR", "pesky_defects/v_Cd_POSCAR")
+        bulk = Structure.from_file(f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR")
+        bulk.add_oxidation_state_by_element({"Cd": 1, "Te": -1})
+        bulk.to(filename="v_Cd_bulk.json")
+        result = self._run_cli(["generate_all", "-d", "pesky_defects/", "-b", "v_Cd_bulk.json"])[0]
+        assert result.exit_code == 0
+        defect = loadfn("SnB_generate_all_defects_dict.json")["v_Cd_Td_Te2.83"][0].defect
+        assert defect.oxi_state == -1  # from Cd+ in the bulk file (-2 if oxidation states are re-guessed)
+
     def test_snb_generate_all(self):
         """Test generate_all() function."""
         # Test parsing defects from folders with non-standard names and default charge states

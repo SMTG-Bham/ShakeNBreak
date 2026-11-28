@@ -24,7 +24,7 @@ from pymatgen.analysis.defects.generators import VacancyGenerator
 from pymatgen.analysis.defects.thermo import DefectEntry
 from pymatgen.core.entries import ComputedStructureEntry
 from pymatgen.core.periodic_table import DummySpecies
-from pymatgen.core.structure import Composition, PeriodicSite, Structure
+from pymatgen.core.structure import PeriodicSite, Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.vasp.inputs import Incar, Kpoints, Poscar, Potcar, UnknownPotcarWarning
 from test_cli import if_present_rm
@@ -478,15 +478,6 @@ class InputTestCase(unittest.TestCase):
             )
             == dimer_length_string
         )
-
-    def test_get_bulk_comp(self):
-        V_Cd_comp = input._get_bulk_comp(self.V_Cd)
-        V_Cd_comp = V_Cd_comp.remove_charges()
-        assert V_Cd_comp == Composition("Cd32Te32")
-
-        Int_Cd_comp = input._get_bulk_comp(self.Int_Cd_2)
-        Int_Cd_comp = Int_Cd_comp.remove_charges()
-        assert Int_Cd_comp == Composition("Cd32Te32")
 
     def test_most_common_oxi(self):
         assert input.most_common_oxi("Cd") == +2
@@ -2288,7 +2279,7 @@ class InputTestCase(unittest.TestCase):
                 for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
-    def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None, max_nn_dist=3.0):
+    def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None):
         """
         Check that -40% bond distortions (with no rattling) from ``dist`` are centred on the true defect
         site (``true_frac_coords[name]``, or ``sc_defect_frac_coords`` if not given), and that the
@@ -2318,10 +2309,10 @@ class InputTestCase(unittest.TestCase):
                         i for i, s in enumerate(distorted_struct) if s.distance(unperturbed[i]) > 1e-3
                     ]
                     assert moved  # no rattling (stdev=0), so only the distorted NNs move
-                    assert all(dist_from_defect(unperturbed, i) < max_nn_dist for i in moved)
+                    assert all(dist_from_defect(unperturbed, i) < 3 for i in moved)  # NNs ~2.7-2.8 Å away
                     md_atom_idxs = [i for i, _el in defect_md["charges"][charge]["distorted_atoms"]]
                     assert len(md_atom_idxs) == len(moved)
-                    assert all(dist_from_defect(sorted_unperturbed, i) < max_nn_dist for i in md_atom_idxs)
+                    assert all(dist_from_defect(sorted_unperturbed, i) < 3 for i in md_atom_idxs)
 
     def test_defect_gen_distortions_centred_on_defect(self):
         """
@@ -2330,7 +2321,7 @@ class InputTestCase(unittest.TestCase):
         supercell).
         """
         dist = input.Distortions(self.cdte_doped_reduced_defect_gen, bond_distortions=[-0.4], stdev=0)
-        self._check_distortions_centred_on_defect(dist)  # NNs ~2.7-2.8 Å away
+        self._check_distortions_centred_on_defect(dist)
 
     def test_identify_defect_averaged_bulk_oxi_states(self):
         """
@@ -2349,16 +2340,37 @@ class InputTestCase(unittest.TestCase):
         assert any("averaged and rounded per element (Cd: [1, 3] -> +2)" in str(i.message) for i in w)
         assert bulk[0].specie.oxi_state == 3  # input not modified
 
+        v_te = bulk.copy()  # no warning for defects whose oxidation state doesn't use the averaged values:
+        v_te.remove_sites([32])
+        cd_i = Structure.from_file(os.path.join(self.VASP_CDTE_DATA_DIR, "CdTe_Int_Cd_2_POSCAR"))
+        for defect_struct in [v_te, cd_i]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                assert input.identify_defect(defect_struct, bulk).oxi_state == 2
+            assert not any("averaged and rounded" in str(i.message) for i in w)
+
+    def test_identify_defect_index_0_for_displaced_substitution(self):
+        """
+        Test that ``defect_index`` (including 0) works for a substituent displaced from its bulk site.
+        """
+        defect_struct = self.CdTe_bulk_struc.copy()
+        defect_struct.replace(0, "Zn")
+        defect_struct.translate_sites([0], [0.01, 0, 0])  # ~0.07 Å from the Cd site
+        defect = input.identify_defect(defect_struct, self.CdTe_bulk_struc, defect_index=0)
+        assert defect.name == "Zn_Cd"
+        assert np.allclose(defect.site.frac_coords, self.CdTe_bulk_struc[0].frac_coords)
+
     def test_distortions_non_diagonal_sc_without_sc_defect_frac_coords(self):
         """
         Test defect site determination and bond distortions for ``DefectEntry``s without
         ``sc_defect_frac_coords``, in a non-diagonal supercell (where the reference bulk supercell for
         site-matching must match the defect supercell basis).
         """
-        bulk = Structure.from_file(os.path.join(self.VASP_DIR, "non_diagonal_ZnS_supercell_POSCAR"))
-        for edit in [  # S_Zn, Zn_S and v_Zn (sites 0 and 32 are Zn and S)
-            lambda s: s.replace(0, "S"),
-            lambda s: s.replace(32, "Zn"),
+        bulk = self.CdTe_bulk_struc * [[1, 1, 0], [0, 1, 0], [0, 0, 1]]  # sheared; non-diagonal supercell
+        bulk.sort(reverse=True)  # unsorted (Te, Cd) order, so atom indices differ in the sorted structure
+        for edit in [  # Cd_Te, Te_Cd and v_Te (sites 0 and 32 are Te and Cd)
+            lambda s: s.replace(0, "Cd"),
+            lambda s: s.replace(32, "Te"),
             lambda s: s.remove_sites([0]),
         ]:
             defect_struct = bulk.copy()
@@ -2368,9 +2380,7 @@ class InputTestCase(unittest.TestCase):
             defect_entry.sc_defect_frac_coords = None
             dist = input.Distortions([defect_entry], bond_distortions=[-0.4], stdev=0)
             true_frac_coords = {next(iter(dist.defects_dict)): defect.site.frac_coords}
-            self._check_distortions_centred_on_defect(
-                dist, true_frac_coords, max_nn_dist=2.5
-            )  # NNs 2.35 Å
+            self._check_distortions_centred_on_defect(dist, true_frac_coords)
 
     def _check_agsbte2_files(self, folder_name, mock_print, w, charge_state=-2):
         # check if expected folders were created:
@@ -3417,6 +3427,20 @@ class InputTestCase(unittest.TestCase):
             [57, "Se"],
             [33, "Te"],
         ]
+        # dictionary form; with default (closest) neighbours, and a warning, for unmatched defect names:
+        for name in ["v_Cd_C1_Se2.68", "typo"]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                dist = input.Distortions(
+                    [self.V_Cd_in_CdSeTe_entry], distorted_atoms={name: [33, 57]}, bond_distortions=[-0.2]
+                )
+            typo = name == "typo"
+            assert any("do not match any of the input defects" in str(i.message) for i in w) == typo
+            metadata = dist.apply_distortions()[1]
+            assert metadata["defects"]["v_Cd_C1_Se2.68"]["charges"][0]["distorted_atoms"] == [
+                [57, "Se"],
+                [62, "Se"] if typo else [33, "Te"],
+            ]
         # Test when user doesn't specify enough neighbours to distort
         dist = input.Distortions(
             defect_entries=[

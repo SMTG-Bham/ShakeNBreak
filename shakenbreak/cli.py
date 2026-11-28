@@ -443,8 +443,6 @@ def generate_all(
     for all defects in a given directory.
     """
     bulk_struct = Structure.from_file(bulk)
-    # try parsing the bulk oxidation states first, for later assigning defect "oxi_state"s (i.e.
-    # fully ionised charge states):
     # resolve doped / SnB imports here to avoid slow imports for snb-run
     from doped.core import guess_and_set_oxi_states_with_timeout
     from doped.utils.plotting import format_defect_name
@@ -456,11 +454,11 @@ def generate_all(
         identify_defect,
     )
 
-    if bulk_struct_w_oxi := guess_and_set_oxi_states_with_timeout(
-        bulk_struct, break_early_if_expensive=True
-    ):
-        bulk_struct = bulk_struct_w_oxi
-        _bulk_oxi_states = {el.symbol: el.oxi_state for el in bulk_struct.composition.elements}
+    # guess the bulk oxidation states (if not set) once here, rather than for each defect in
+    # ``identify_defect``, for assigning defect "oxi_state"s (i.e. fully ionised charge states):
+    if not all(isinstance(getattr(site.specie, "oxi_state", None), (int, float)) for site in bulk_struct):
+        guessed = guess_and_set_oxi_states_with_timeout(bulk_struct, break_early_if_expensive=True)
+        bulk_struct = guessed or bulk_struct
 
     defects_dirs = os.listdir(defects)
     if config is not None:
@@ -557,10 +555,8 @@ def generate_all(
         charges = None
         if isinstance(defect_settings, dict) and defect_name in defect_settings:
             charges = defect_settings.get(defect_name).get("charges", None)
-            if charges is None:
-                charges = [
-                    defect_settings.get(defect_name).get("charge", None),
-                ]
+            if charges is None and defect_settings.get(defect_name).get("charge") is not None:
+                charges = [defect_settings.get(defect_name).get("charge")]
         return charges  # determing using padding if not set in config file
 
     def parse_defect_position(defect_name, defect_settings):
@@ -617,9 +613,6 @@ def generate_all(
             bulk_structure=bulk_struct,
             defect_index=defect_index,
             defect_coords=defect_coords,
-            oxi_state=(
-                None if _bulk_oxi_states else "Undetermined"
-            ),  # guess if bulk_oxi, else "Undetermined"
         )
         if verbose is not False:  # medium level verbosity
             site = defect_object.site
