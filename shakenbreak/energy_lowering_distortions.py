@@ -995,7 +995,7 @@ def _copy_espresso_files(
         # Parse input parameters from file and update structural info with
         # new distorted structure
         # ase/pymatgen dont support this
-        with open(f"{output_path}/{defect_species}/Unperturbed/{input_filename}") as f:
+        with open(f"{output_path}/{defect_species}/Unperturbed/{input_filename}", encoding="utf-8") as f:
             params = f.read()  # Read input parameters
         # Write distorted structure in QE format, to then update input file
         atoms = distorted_structure.to_ase_atoms()
@@ -1012,7 +1012,7 @@ def _copy_espresso_files(
             new_struct[new_struct.find("ATOMIC_POSITIONS") :],
             1,
         )  # Replace ionic positions
-        with open(f"{distorted_dir}/{input_filename}", "w") as f:
+        with open(f"{distorted_dir}/{input_filename}", "w", encoding="utf-8") as f:
             f.write(params)
     else:
         subfolders_with_input_files = []
@@ -1022,7 +1022,8 @@ def _copy_espresso_files(
                 break
         if len(subfolders_with_input_files) > 0:
             with open(
-                f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}"
+                f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}",
+                encoding="utf-8",
             ) as f:
                 params = f.read()  # Read input parameters
             # Write distorted structure in QE format, to then update input file
@@ -1040,7 +1041,7 @@ def _copy_espresso_files(
                 new_struct[new_struct.find("ATOMIC_POSITIONS") :],
                 1,
             )  # Replace lines with the ionic positions
-            with open(f"{distorted_dir}/{input_filename}", "w") as f:
+            with open(f"{distorted_dir}/{input_filename}", "w", encoding="utf-8") as f:
                 f.write(params)
         else:  # only write input structure
             print(
@@ -1310,8 +1311,7 @@ def write_groundstate_structure(
                     verbose=verbose,
                 )
     else:
-        species = output_path.rsplit("/", maxsplit=1)[-1]
-        output_path = output_path.rsplit("/", 1)[0]
+        output_path, species = os.path.split(os.path.abspath(output_path))
 
         _write_single_groundstate(
             output_path=output_path,

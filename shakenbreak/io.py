@@ -103,7 +103,7 @@ def parse_energies(
                         f"{filename.replace('.yaml', '')}_{current_datetime}.yaml "
                         "to avoid overwriting"
                     )
-                os.rename(
+                os.replace(
                     filename, f"{filename.replace('.yaml', '')}_{current_datetime}.yaml"
                 )  # Keep copy of old file
                 dumpfn(energies, filename)
@@ -517,7 +517,7 @@ def parse_qe_input(path: str) -> dict:
         "ATOMIC_FORCES",
         "SOLVENTS",
     ]
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
         lines = f.readlines()
     params = {}
     for raw_line in lines:
@@ -570,7 +570,7 @@ def parse_fhi_aims_input(path: str) -> dict:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File {path} does not exist!")
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
         lines = f.readlines()
     params = {}
     for raw_line in lines:

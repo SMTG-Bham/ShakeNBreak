@@ -17,6 +17,7 @@ from ase import io
 from ase.calculators.aims import Aims, AimsProfile, AimsTemplate
 from ase.calculators.castep import Castep
 from ase.calculators.espresso import EspressoProfile, EspressoTemplate
+from ase.io.castep import read_param
 from doped.analysis import defect_site_from_structures
 from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeout, most_common_oxi
 from doped.generation import DefectsGenerator, name_defect_entries
@@ -171,7 +172,7 @@ def _write_distortion_metadata(
                         f"`distortion_metadata`. Will rename old metadata file to "
                         f"distortion_metadata_{current_datetime}.json"
                     )
-                    os.rename(
+                    os.replace(
                         filepath,
                         os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
                     )
@@ -263,7 +264,7 @@ def _write_distortion_metadata(
                             defect
                         ]  # else add new entry
         except KeyError:
-            os.rename(  # ensure previous file saved over, even if subset
+            os.replace(  # ensure previous file saved over, even if subset
                 filepath,
                 os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
             )
@@ -2039,7 +2040,7 @@ class Distortions:
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             f"{rounded_distortions}.",
-            f"Then, will rattle with a std dev of {stdev:.2f} \u212b \n",
+            f"Then, will rattle with a std dev of {stdev:.2f} \u00c5 \n",
         )
 
     def _get_bond_distortions(
@@ -2816,7 +2817,8 @@ class Distortions:
                 try:
                     calc = Castep(directory=f"{folder_path}")
                     calc.set_kpts({"size": (1, 1, 1), "gamma": True})
-                    calc.merge_param(input_file)
+                    with open(input_file, encoding="utf-8") as f:
+                        read_param(fd=f, calc=calc)
                     calc.param.charge = charge  # Defect charge state
                     calc.set_atoms(atoms)
                     calc.initialize()  # this writes the .param file

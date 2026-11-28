@@ -200,7 +200,7 @@ class AnalyseDefectsTestCase(unittest.TestCase):
             mock_print.assert_any_call(
                 "Local order parameters (i.e. resemblance to given structural motif, via CrystalNN):"
             )
-            mock_print.assert_called_with("\nBond-lengths (in \u212b) to nearest neighbours: ")
+            mock_print.assert_called_with("\nBond-lengths (in \u00c5) to nearest neighbours: ")
 
             expected_V_Cd_crystalNN_coord_df = pd.DataFrame(
                 {

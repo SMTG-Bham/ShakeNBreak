@@ -701,6 +701,11 @@ def run(submit_command, job_script, job_name_option, verbose):
     resubmit calculations that have not yet converged (and handle those which have failed),
     see: https://shakenbreak.readthedocs.io/en/latest/Generation.html#submitting-the-geometry-optimisations
     """
+    if os.name == "nt":
+        raise click.ClickException(
+            "snb-run uses a bash script to submit HPC jobs, so must be run on Linux/macOS (e.g. on the "
+            "HPC cluster) or in WSL."
+        )
     optional_flags = "-"
     # determine if running from within a defect directory or from the top level directory:
     if not _running_in_defect_dir(
@@ -786,9 +791,7 @@ def parse(defect, path, code, verbose):
     ):
         # assume current directory is the defect folder
         try:
-            cwd = os.getcwd()
-            defect = cwd.split("/")[-1]
-            path = cwd.rsplit("/", 1)[0]
+            path, defect = os.path.split(os.getcwd())
             _ = parse_energies(defect, path, code, verbose=verbose)
         except Exception as exc:
             raise Exception(
@@ -891,9 +894,7 @@ def analyse(defect, path, code, ref_struct, verbose):
         and path == "."
     ):
         # assume current directory is the defect folder
-        cwd = os.getcwd()
-        defect = cwd.split("/")[-1]
-        path = cwd.rsplit("/", 1)[0]
+        path, defect = os.path.split(os.getcwd())
 
     if defect is None:  # then all
         defect_dirs = _parse_defect_dirs(path)
@@ -901,7 +902,7 @@ def analyse(defect, path, code, ref_struct, verbose):
             print(f"\nAnalysing {defect}...")
             analyse_single_defect(defect, path, code, ref_struct, verbose)
 
-    defect = defect.strip("/")  # Remove trailing slash if present
+    defect = os.path.normpath(defect)  # remove trailing slash if present
     # Check if defect present in path:
     if path == ".":
         path = os.getcwd()
@@ -1072,9 +1073,7 @@ def plot(
         and path == "."
     ):
         # assume current directory is the defect folder
-        cwd = os.getcwd()
-        defect = cwd.split("/")[-1]
-        path = cwd.rsplit("/", 1)[0]
+        path, defect = os.path.split(os.getcwd())
 
     if defect is None:  # then all
         defect_dirs = _parse_defect_dirs(path)
@@ -1102,7 +1101,7 @@ def plot(
             close_figures=True,  # reduce memory usage with snb-plot with many defects at once
         )
 
-    defect = defect.strip("/")  # Remove trailing slash if present
+    defect = os.path.normpath(defect)  # remove trailing slash if present
     # Check if defect present in path:
     if path == ".":
         path = os.getcwd()
@@ -1425,11 +1424,11 @@ def mag(outcar, threshold, verbose):
             and sum(abs_mag_values) < threshold * 10  # total moment less than 10x threshold
         ):
             if verbose:
-                print(f"Magnetisation is below threshold (<{threshold} μB/atom)")
+                print(f"Magnetisation is below threshold (<{threshold} \u00b5B/atom)")
             sys.exit(0)
         else:
             if verbose:
-                print(f"Magnetisation is above threshold (>{threshold} μB/atom)")
+                print(f"Magnetisation is above threshold (>{threshold} \u00b5B/atom)")
             sys.exit(1)
 
     except Exception:
