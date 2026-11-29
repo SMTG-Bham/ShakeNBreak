@@ -384,9 +384,9 @@ class CLITestCase(unittest.TestCase):
         assert os.path.exists("distortion_metadata.json")
         assert any(f"distortion_metadata_{current_datetime_wo_minutes}" in i for i in os.listdir("."))
         assert (
-            "Previous and new metadata show different distortion parameters for v_Cd_Td_Te2.83 in charge"
-            " 0. ./distortion_metadata.json will only show the new distortion parameters."
-            in [str(warning.message) for warning in w]
+            "Previous and new metadata show different distortion parameters for v_Cd_Td_Te2.83 in charge "
+            f"0. {os.path.join('.', 'distortion_metadata.json')} will only show the new distortion "
+            "parameters." in [str(warning.message) for warning in w]
         )
         # check distortion_metadata files:
         new_distortion_metadata = loadfn("distortion_metadata.json")
@@ -3063,7 +3063,7 @@ Chosen VASP error message: {error_string}
         )
         assert "Comparing structures to Unperturbed..." in result.output
         assert f"Saved results to {self.EXAMPLE_RESULTS}/{defect}/{defect}.csv" in result.output
-        with open(f"{self.EXAMPLE_RESULTS}/{defect}/{defect}.csv") as f:
+        with open(f"{self.EXAMPLE_RESULTS}/{defect}/{defect}.csv", encoding="utf-8") as f:
             file = f.read()
         csv_content = (
             ",Bond Distortion,Σ{Displacements} (Å),Max Distance (Å),Δ Energy (eV)\n"
@@ -3142,7 +3142,9 @@ Chosen VASP error message: {error_string}
             f"Saved results to {self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv"
             in result.output
         )
-        with open(f"{self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv") as f:
+        with open(
+            f"{self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv", encoding="utf-8"
+        ) as f:
             file = f.read()
         csv_content = (
             ",Bond Distortion,Σ{Displacements} (Å),Max Distance (Å),Δ Energy (eV)\n"
@@ -3610,8 +3612,8 @@ Chosen VASP error message: {error_string}
         result, _, _, _ = self._run_cli(["groundstate"])
         assert os.path.exists("Groundstate/POSCAR")
         assert (
-            f"{defect}: Ground state structure (found with -0.55 distortion) saved to"
-            f" {self.VASP_CDTE_DATA_DIR}/{defect}/Groundstate/POSCAR" in result.output
+            f"{defect}: Ground state structure (found with -0.55 distortion) saved to "
+            f"{os.path.dirname(os.getcwd())}/{defect}/Groundstate/POSCAR" in result.output
         )
         gs_structure = Structure.from_file(f"{self.VASP_CDTE_DATA_DIR}/{defect}/Groundstate/POSCAR")
         assert gs_structure == self.V_Cd_minus0pt55_CONTCAR_struc

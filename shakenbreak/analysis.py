@@ -247,7 +247,7 @@ def _sort_data(energies_file: str, verbose: bool = True, min_e_diff: float = 0.0
         warnings.warn(f"No distortion results parsed from {energies_file}")
 
     energy_diff, gs_distortion = get_gs_distortion(defect_energies_dict)
-    defect_name = energies_file.rsplit("/", maxsplit=1)[-1].split(".yaml", maxsplit=1)[0]
+    defect_name = os.path.basename(energies_file).split(".yaml", maxsplit=1)[0]
     if verbose:
         if energy_diff and float(energy_diff) < -min_e_diff:
             print(

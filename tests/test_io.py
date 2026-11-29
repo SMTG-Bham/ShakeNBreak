@@ -59,7 +59,9 @@ class IoTestCase(unittest.TestCase):
                 "Problem parsing structure from "
                 f"{os.path.join(self.VASP_CDTE_DATA_DIR, 'CdTe_sub_1_In_on_Cd_1.yaml')}; "
                 "KeyError('lattice'). Storing as 'Not converged'. Check file & relaxation."
-            )
+            ).replace(
+                "\\", "/"
+            )  # read_vasp_structure() normalises to forward slashes
             user_warnings = [warning for warning in w if warning.category is UserWarning]
             assert len(user_warnings) == 1
             assert warning_message in str(user_warnings[0].message)

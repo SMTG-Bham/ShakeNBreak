@@ -914,9 +914,9 @@ class AnalyseDefectsTestCase(unittest.TestCase):
                 defect_site=[0.0, 0.16666666666666669, 0.25],
             )
         assert any(
-            f"{self.DATA_DIR}/vasp/vac_1_Ti_0/Bond_Distortion_20.0%/OUTCAR is from a non-spin-polarised"
-            " calculation (ISPIN = 1), so magnetization analysis is not possible. Skipping."
-            in str(warning.message)
+            f"{os.path.join(self.DATA_DIR, 'vasp')}/vac_1_Ti_0/Bond_Distortion_20.0%/OUTCAR is from a "
+            "non-spin-polarised calculation (ISPIN = 1), so magnetization analysis is not possible. "
+            "Skipping." in str(warning.message)
             for warning in w
         )
         if_present_rm(f"{self.DATA_DIR}/vasp/vac_1_Ti_0/Bond_Distortion_20.0%")
