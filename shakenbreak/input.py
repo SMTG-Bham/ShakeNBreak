@@ -27,7 +27,6 @@ from doped.vasp import DefectDictSet
 from monty.json import MontyDecoder
 from monty.serialization import dumpfn, loadfn
 from pymatgen.analysis.defects import thermo
-from pymatgen.analysis.defects.supercells import get_sc_fromstruct
 from pymatgen.analysis.structure_matcher import ElementComparator
 from pymatgen.core.structure import Composition, PeriodicSite, Structure
 from pymatgen.entries.computed_entries import ComputedStructureEntry
@@ -534,6 +533,16 @@ def _get_bulk_defect_site(
         coords_are_cartesian=False,
         lattice=defect_entry.sc_entry.structure.lattice,
     )
+
+
+def _get_nearest_site_index(structure: Structure, frac_coords, element: str) -> int:
+    """
+    Get the index of the ``element`` site in ``structure`` nearest to
+    ``frac_coords``.
+    """
+    dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords)[0]
+    dists[[site.specie.symbol != element for site in structure]] = np.inf
+    return int(np.argmin(dists))
 
 
 def _get_defect_site(
@@ -1156,19 +1165,14 @@ def _find_sc_defect_coords(defect_entry):
     frac_coords = defect_entry.sc_defect_frac_coords
     if frac_coords is None:
         defect_sc = defect_entry.sc_entry.structure
-        bulk_prim = defect_entry.defect.structure
-        sc_mat = get_sc_fromstruct(
-            bulk_prim,
-            min_atoms=len(defect_sc) - 3,  # 3 atom tolerance in case defect complex
-            max_atoms=len(defect_sc) + 3,
-            min_length=min(defect_sc.lattice.abc),
-            force_diagonal=False,
-        )
+        bulk_prim = defect_entry.defect.structure  # primitive or supercell, depending on Defect origin
+        sc_mat = np.rint(defect_sc.lattice.matrix @ np.linalg.inv(bulk_prim.lattice.matrix)).astype(int)
         bulk_sc = bulk_prim * sc_mat
         # Identify defect frac coords
         defect = identify_defect(
             defect_structure=defect_sc,
             bulk_structure=bulk_sc,
+            oxi_state=0,  # only the site is used here, so skip oxi state guessing (and its warnings)
         )
         frac_coords = defect.site.frac_coords
         defect_entry.sc_defect_frac_coords = frac_coords
@@ -1195,10 +1199,9 @@ def distort_and_rattle_defect_entry(
     unperturbed defect supercell structure of ``defect_entry`` using the
     ``distort_and_rattle()`` function from ``shakenbreak.distortions``.
 
-    The defect site is specified by either:
-
-        - fractional coordinates (for vacancies), or
-        - defect site index (for substitutions/interstitials).
+    The defect site is taken from ``defect_entry.sc_defect_frac_coords``; for
+    substitutions/interstitials, as the site of the defect element nearest to
+    these coordinates.
 
     Note that by default, rattling is not applied to the defect site or distorted
     neighbours, but to all other atoms in the supercell, however this can be
@@ -1319,10 +1322,12 @@ def distort_and_rattle_defect_entry(
             **mc_rattle_kwargs,
         )
 
-    defect_site_index = defect_object.defect_site_index  # defect_object indexing matches defect_structure
-
-    if defect_site_index is None:
-        raise ValueError("Defect lacks defect_site_index!")
+    # take the site of the defect element nearest ``sc_defect_frac_coords`` (``Defect.defect_site_index``
+    # refers to ``Defect.structure``, which is the primitive cell for ``doped``-generated defects, so
+    # doesn't match the supercell):
+    defect_site_index = _get_nearest_site_index(
+        defect_structure, defect_entry.sc_defect_frac_coords, defect_object.site.specie.symbol
+    )
 
     return distort_and_rattle(
         structure=defect_structure,
@@ -2290,7 +2295,9 @@ class Distortions:
                         },
                     }}
 
-                and dictionary with distortion parameters for each defect.
+                and dictionary with distortion parameters for each defect
+                (in which atom indices refer to the sorted structures, as
+                written to ``VASP`` files / parsed by ``ShakeNBreak``).
         """
         if verbose is not False:  # medium level verbosity
             self._print_distortion_info(bond_distortions=self.bond_distortions, stdev=self.stdev)
@@ -2388,21 +2395,20 @@ class Distortions:
                     "distortions": dict(defect_distorted_structures["distortions"].items()),
                 }
 
-                # Store distortion parameters/info in self.distortion_metadata
-                defect_site_index = defect_distorted_structures["distortion_parameters"].get(
-                    "defect_site_index"
-                )
-                distorted_atoms = defect_distorted_structures["distortion_parameters"].get(
-                    "distorted_atoms", None
-                )
+                # Store distortion parameters/info in self.distortion_metadata, with atom indices for the
+                # _sorted_ structure (as written to VASP files and parsed with ``io.parse_structure``):
+                unperturbed = defect_distorted_structures["Unperturbed"].sc_entry.structure
+                to_sorted = np.argsort(sorted(range(len(unperturbed)), key=unperturbed.__getitem__))
+                params = defect_distorted_structures["distortion_parameters"]
+                site_idx, dist_atoms = params.get("defect_site_index"), params.get("distorted_atoms")
                 self.distortion_metadata = self._update_distortion_metadata(
                     distortion_metadata=self.distortion_metadata,
                     defect_name=defect_name,
                     charge=charge,
                     num_nearest_neighbours=num_nearest_neighbours,
-                    distorted_atoms=distorted_atoms,
+                    distorted_atoms=dist_atoms and [[int(to_sorted[i]), el] for i, el in dist_atoms],
                     defect_type=defect_type,
-                    defect_site_index=defect_site_index,
+                    defect_site_index=None if site_idx is None else int(to_sorted[site_idx]),
                 )
 
         return distorted_defects_dict, self.distortion_metadata

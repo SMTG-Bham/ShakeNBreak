@@ -2311,6 +2311,72 @@ class InputTestCase(unittest.TestCase):
                 for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
+    def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None):
+        """
+        Check that -40% bond distortions (with no rattling) from ``dist`` are centred on the true defect
+        site (``true_frac_coords[name]``, or ``sc_defect_frac_coords`` if not given), and that the
+        metadata site / distorted atom indices match the sorted structure (as written to VASP files and
+        parsed by SnB).
+        """
+        distorted, metadata = dist.apply_distortions(verbose=False)
+        for name, defect_dict in distorted.items():
+            true_fc = (true_frac_coords or {}).get(name, dist.defects_dict[name][0].sc_defect_frac_coords)
+            defect_md = metadata["defects"][name]
+            for charge, charge_dict in defect_dict["charges"].items():
+                unperturbed = charge_dict["structures"]["Unperturbed"]
+                sorted_unperturbed = unperturbed.get_sorted_structure()
+
+                def dist_from_defect(struct, idx, true_fc=true_fc):
+                    return struct.lattice.get_all_distances(true_fc, struct[idx].frac_coords)[0][0]
+
+                assert (
+                    unperturbed.lattice.get_all_distances(true_fc, defect_md["unique_site"])[0][0] < 0.01
+                )
+                if (site_idx := defect_md.get("defect_site_index")) is not None:  # not for vacancies
+                    assert dist_from_defect(sorted_unperturbed, site_idx) < 0.01
+                if distorted_struct := charge_dict["structures"]["distortions"].get(
+                    "Bond_Distortion_-40.0%"
+                ):
+                    moved = [
+                        i for i, s in enumerate(distorted_struct) if s.distance(unperturbed[i]) > 1e-3
+                    ]
+                    assert moved  # no rattling (stdev=0), so only the distorted NNs move
+                    assert all(dist_from_defect(unperturbed, i) < 3 for i in moved)  # NNs ~2.7-2.8 Å away
+                    md_atom_idxs = [i for i, _el in defect_md["charges"][charge]["distorted_atoms"]]
+                    assert len(md_atom_idxs) == len(moved)
+                    assert all(dist_from_defect(sorted_unperturbed, i) < 3 for i in md_atom_idxs)
+
+    def test_defect_gen_distortions_centred_on_defect(self):
+        """
+        Test that bond distortions of ``DefectsGenerator`` defects are centred on the (true) defect site,
+        despite their ``Defect`` objects being primitive-cell (so ``defect_site_index`` doesn't match the
+        supercell).
+        """
+        dist = input.Distortions(self.cdte_doped_reduced_defect_gen, bond_distortions=[-0.4], stdev=0)
+        self._check_distortions_centred_on_defect(dist)
+
+    def test_distortions_non_diagonal_sc_without_sc_defect_frac_coords(self):
+        """
+        Test defect site determination and bond distortions for ``DefectEntry``s without
+        ``sc_defect_frac_coords``, in a non-diagonal supercell (where the reference bulk supercell for
+        site-matching must match the defect supercell basis).
+        """
+        bulk = self.CdTe_bulk_struc * [[1, 1, 0], [0, 1, 0], [0, 0, 1]]  # sheared; non-diagonal supercell
+        bulk.sort(reverse=True)  # unsorted (Te, Cd) order, so atom indices differ in the sorted structure
+        for edit in [  # Cd_Te, Te_Cd and v_Te (sites 0 and 32 are Te and Cd)
+            lambda s: s.replace(0, "Cd"),
+            lambda s: s.replace(32, "Te"),
+            lambda s: s.remove_sites([0]),
+        ]:
+            defect_struct = bulk.copy()
+            edit(defect_struct)
+            defect = input.identify_defect(defect_struct, bulk)
+            defect_entry = input._get_defect_entry_from_defect(defect, 0)
+            defect_entry.sc_defect_frac_coords = None
+            dist = input.Distortions([defect_entry], bond_distortions=[-0.4], stdev=0)
+            true_frac_coords = {next(iter(dist.defects_dict)): defect.site.frac_coords}
+            self._check_distortions_centred_on_defect(dist, true_frac_coords)
+
     def _check_agsbte2_files(self, folder_name, mock_print, w, charge_state=-2):
         # check if expected folders were created:
         self.assertTrue(os.path.exists(f"{folder_name}"))
