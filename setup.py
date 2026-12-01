@@ -120,7 +120,7 @@ with open("README.md", encoding="utf-8") as file:
 
 setup(
     name="shakenbreak",
-    version="3.4.4",
+    version="3.4.5",
     description="Package to generate and analyse distorted defect structures, in order to "
     "identify ground-state and metastable defect configurations.",
     long_description=long_description,
@@ -162,7 +162,7 @@ setup(
         "monty",
         "click>8.0",
         "importlib_metadata",
-        "doped>=3.2.1",  # ``most_common_oxi`` now in ``doped.core``
+        "doped>=3.2.1,<4",  # ``most_common_oxi`` now in ``doped.core``; doped v4 needs a later SnB
     ],
     extras_require={
         "tests": [

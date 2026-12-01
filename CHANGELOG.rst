@@ -1,6 +1,26 @@
 Change Log
 ==========
 
+v3.4.5
+----------
+- Fix bond distortions for substitutions and interstitials from ``doped`` (e.g. ``DefectsGenerator``)
+  being applied around the wrong atom. The defect site index was taken from the ``doped`` ``Defect``
+  object, which refers to the primitive cell rather than the defect supercell. The defect site is now
+  taken as the site of the defect element nearest ``DefectEntry.sc_defect_frac_coords``.
+  This affected substitutions generated with ``doped`` v2.0 onwards (Aug 2023), and interstitials with
+  ``doped`` v2.1 onwards (Nov 2023; except those of the first-listed element in the structure).
+  Vacancies, and defects generated from structure files (``Distortions.from_structures()``,
+  ``snb-generate``), were not affected.
+- Atom indices in ``distortion_metadata.json`` now refer to the sorted defect structures, as written to
+  calculation input files and parsed by ``ShakeNBreak``.
+- Fix defect site determination for ``DefectEntry``\s without ``sc_defect_frac_coords`` in non-diagonal
+  supercells.
+- Fix sorting of distortions in ``compare_struct_to_distortions()`` (and thus
+  ``get_energy_lowering_distortions()``) with ``pandas`` v3.
+- Fix ``plot_datasets()`` with more than 10 datasets on ``matplotlib`` v3.11 (by @yarrrly).
+- Restrict to ``doped`` < 4 (``doped`` v4 will require a later ``ShakeNBreak`` version).
+
+
 v3.4.4
 ----------
 - Update ``doped`` requirement and use latest ``doped`` oxidation state functions.
