@@ -1,6 +1,13 @@
 Change Log
 ==========
 
+v3.5.0
+----------
+- **ASE / machine-learned interatomic potential (MLIP) workflow.** The ShakeNBreak workflow
+  (generate → run → parse → regenerate → groundstate) can now be run with ASE calculators.
+- New ``mlip`` module: ``relax_all()`` and ``relax_distortion_folder()`` can be used to relax distortions with any ASE calculator, with support for skipping converged folders and restarting from the last frame in a trajectory
+- New CLI command ``snb-run-ase`` to run relaxations with support for MACE and NequIP models.
+
 v3.4.4
 ----------
 - Update ``doped`` requirement and use latest ``doped`` oxidation state functions.

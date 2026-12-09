@@ -256,3 +256,86 @@ running ``snb-run`` in directories for which you have already submitted jobs, to
         - If the calculation has not made more than 1 ionic step, and this is detected to be the case for
           multiple previous ``OUTCAR`` files (e.g. ``OUTCAR_12_10_01on21_06_23``), then ``snb-run`` will
           print a warning, advising the user to manually check the origin of poor convergence in this case.
+
+Running geometry optimisations with MLIPs
+=========================================
+Instead of DFT, the geometry optimisations can be run with machine-learned interatomic potentials (MLIPs)
+through `ASE calculators<https://docs.ase-lib.org/ase/calculators/calculators.html>`_. First, generate the distorted structures as ASE input files:
+
+.. code:: bash
+
+    $ snb-generate --bulk bulk_structure.cif --defect defect.cif --code ase
+
+This writes an ``input_structure.xyz`` file to each distortion folder, with the defect charge state
+and spin multiplicity (2S+1) stored in ``atoms.info["charge"]`` and ``atoms.info["spin"]``, for use by
+charge/spin-aware models.
+
+MACE and NequIP (command line)
+------------------------------
+For `MACE <https://mace-docs.readthedocs.io>`_ and `NequIP <https://nequip.readthedocs.io>`_ models, the
+relaxations can be run directly on the command line with ``snb-run-ase``:
+
+.. code:: bash
+
+    $ snb-run-ase --mlip <mace/nequip> --model <model>
+
+where ``<model>`` is the path to a trained model file, or a MACE foundation-model name (e.g. ``small``). MACE and
+NequIP are not installed with ``ShakeNBreak``, so need to be installed separately (e.g.
+``pip install mace-torch``).
+
+Like ``snb-run``, ``snb-run-ase`` can be used to relax the distortions of all defect folders when run in the top-level directory,
+or only those of one defect when run within a defect folder (or a single distortion when run within a distortion
+folder). The relaxation settings can be set with:
+
+- ``--optimiser``: ASE optimiser to use: ``BFGS`` (default), ``LBFGS`` or ``FIRE``
+- ``--fmax``: force convergence criterion, in eV/Å (default: 0.05)
+- ``--steps``: maximum number of optimiser steps (default: 100)
+- ``--device``: device to run the model on, e.g. ``cpu`` (default) or ``cuda``
+- ``--head``: head to use for multihead MACE models (e.g. ``omat_pbe``)
+
+For example:
+
+.. code:: bash
+
+    $ snb-run-ase --mlip mace --model my_model.model --optimiser FIRE --fmax 0.02 --steps 500 --device cuda
+
+The atomic positions are relaxed with a fixed cell, and the final structure and energy are written to
+``ase_relaxed.xyz`` in each distortion folder (with every step written to ``ase_relax_trj.xyz``). Converged
+distortions are skipped, and unconverged ones restart from the last step of their trajectory, so ``snb-run-ase``
+can simply be rerun (e.g. with a larger ``--steps``) until all relaxations have converged. The results can then be
+parsed and analysed as usual, with ``--code ase`` (e.g. ``snb-parse --code ase``).
+
+Other MLIPs (Python)
+--------------------
+Any other MLIP (or other energy calculator) with an
+`ASE calculator <https://docs.ase-lib.org/ase/calculators/calculators.html>`_ can be used from Python, by
+loading the calculator and passing it to :func:`~shakenbreak.mlip.relax_all`:
+
+.. code:: python
+
+    from shakenbreak.mlip import relax_all
+
+    calc = ...  # ASE calculator for your MLIP of choice
+
+    results = relax_all(
+        calc,
+        path=".",  # top-level directory, a defect folder or a distortion folder
+        optimiser="BFGS",
+        fmax=0.05,
+        steps=100,
+        calc_label="my_mlip",  # optional label saved in each ``ase_relaxed.xyz``
+    )
+
+``relax_all`` behaves like ``snb-run-ase`` (finding the distortion folders from ``path``), and returns the final
+energy and convergence of each relaxation as ``{defect: {distortion: (energy, converged)}}``. To relax a single
+distortion folder, :func:`~shakenbreak.mlip.relax_distortion_folder` can be used instead, which takes the same
+relaxation settings and returns ``(energy, converged)``:
+
+.. code:: python
+
+    from shakenbreak.mlip import relax_distortion_folder
+
+    energy, converged = relax_distortion_folder("v_Cd_0/Bond_Distortion_-30.0%", calc, fmax=0.05)
+
+If ``calc_label`` is set and a folder was previously relaxed with a different label, an error is raised rather than
+mixing results from different models.

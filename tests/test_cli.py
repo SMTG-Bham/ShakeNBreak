@@ -2,6 +2,7 @@
 
 import copy
 import datetime as dt
+import glob
 import json
 import os
 import re
@@ -9,8 +10,11 @@ import shutil
 import subprocess
 import unittest
 import warnings
+from unittest.mock import patch
 
+import ase.io
 import numpy as np
+import pandas as pd
 import yaml
 
 # Click
@@ -21,6 +25,7 @@ from monty.serialization import dumpfn, loadfn
 # Pymatgen
 from pymatgen.core.structure import Structure
 from pymatgen.io.vasp.inputs import Incar, Kpoints, Poscar, Potcar, UnknownPotcarWarning
+from test_mlip import lj_calculator
 
 from shakenbreak.cli import snb
 from shakenbreak.distortions import rattle
@@ -49,6 +54,33 @@ def if_present_rm(path):
             os.remove(path)
         elif os.path.isdir(path):
             shutil.rmtree(path)
+
+
+def setup_ase_defect_dirs(tmp_dir, energies, ase_data_dir=os.path.join(file_path, "data", "ase")):
+    """
+    Copy the CdTe ASE fixtures (``v_Cd_0``, ``v_Cd_+1``) from ``ase_data_dir`` to ``tmp_dir``, add
+    spin to their ``input_structure.xyz`` files, and write fake ``ase_relaxed.xyz`` outputs (the input
+    structure with energies from ``energies``, as {defect_species: {distortion_folder: energy}}).
+    """
+    import ase.io
+    from ase.calculators.singlepoint import SinglePointCalculator
+
+    spins = {"v_Cd_0": 1, "v_Cd_+1": 2}  # minimum multiplicity for even / odd electron counts
+    for defect_species, spin in spins.items():
+        defect_dir = os.path.join(tmp_dir, defect_species)
+        shutil.copytree(os.path.join(ase_data_dir, "CdTe", defect_species), defect_dir)
+
+        for dist_folder, energy in energies[defect_species].items():
+            input_file = os.path.join(defect_dir, dist_folder, "input_structure.xyz")
+            atoms = ase.io.read(input_file)
+            atoms.info["spin"] = spin
+            ase.io.write(input_file, atoms, format="extxyz")
+
+            # Fake relaxed output: same structure, with the given energy and stale output info
+            atoms.info.update(converged=True, calc_label="lj:test")
+            atoms.calc = SinglePointCalculator(atoms, energy=energy)
+            relaxed_file = os.path.join(defect_dir, dist_folder, "ase_relaxed.xyz")
+            ase.io.write(relaxed_file, atoms, format="extxyz")
 
 
 class CLITestCase(unittest.TestCase):
@@ -126,6 +158,28 @@ class CLITestCase(unittest.TestCase):
         # get example INCAR:
         self.V_Cd_INCAR_file = os.path.join(self.VASP_CDTE_DATA_DIR, "vac_1_Cd_0/default_INCAR")
         self.V_Cd_INCAR = Incar.from_file(self.V_Cd_INCAR_file)
+
+        # Working folder for the ASE tests (removed in tearDown)
+        self.ASE_TEST_DIR = os.path.join(self.DATA_DIR, "ase", "cli_test")
+        # Energies (eV) of the fake ase_relaxed.xyz outputs for the ASE tests: the -10% distortion is
+        # an energy-lowering distortion for v_Cd_0 only. Energies of exactly 0.0 are skipped by the
+        # parser, so -100 eV is used as the baseline
+        self.ase_energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+            "v_Cd_+1": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -100.0,
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+        }
 
     def tearDown(self):
         os.chdir(os.path.dirname(__file__))
@@ -206,6 +260,7 @@ class CLITestCase(unittest.TestCase):
         )
         if_present_rm(os.path.join(self.EXAMPLE_RESULTS, "vac_1_Cd_0/Bond_Distortion_-48.0%_High_Energy"))
         if_present_rm("Rattled_Bulk_CdTe_POSCAR")
+        if_present_rm(self.ASE_TEST_DIR)
 
         # Remove parsed vac_1_Ti_0 energies file
         if_present_rm(f"{self.EXAMPLE_RESULTS}/v_Ti_0/v_Ti_0.yaml")
@@ -3047,6 +3102,34 @@ Chosen VASP error message: {error_string}
         assert test_yaml == new_yaml
         os.remove(f"{self.DATA_DIR}/{code}/{defect}/{defect}.yaml")
 
+        # ASE
+        code = "ase"
+        _result, _, _, _ = self._run_cli(
+            [
+                "parse",
+                "-d",
+                defect,
+                "-p",
+                f"{self.DATA_DIR}/{code}",
+                "--code",
+                code,
+            ],
+        )
+        assert os.path.exists(f"{self.DATA_DIR}/{code}/{defect}/{defect}.yaml")
+        with (
+            open(f"{self.DATA_DIR}/{code}/{defect}/test_{defect}.yaml") as test,
+            open(f"{self.DATA_DIR}/{code}/{defect}/{defect}.yaml") as new,
+        ):
+            test_yaml = yaml.safe_load(test)
+            new_yaml = yaml.safe_load(new)
+        # for updating file, due to small numerical updates etc:
+        # shutil.copyfile(
+        #     f"{self.DATA_DIR}/{code}/{defect}/{defect}.yaml",
+        #     f"{self.DATA_DIR}/{code}/{defect}/test_{defect}.yaml",
+        # )
+        assert test_yaml == new_yaml
+        os.remove(f"{self.DATA_DIR}/{code}/{defect}/{defect}.yaml")
+
     def test_analyse(self):
         """Test analyse() function."""
         defect = "v_Ti_0"
@@ -3763,3 +3846,132 @@ Chosen VASP error message: {error_string}
         result, _, _, _ = self._run_cli(["mag", "-v", "-t", "1"])
         assert "Magnetisation is below threshold (<1.0 \u00b5B/atom)" in result.output
         assert result.exit_code == 0
+
+    def test_generate_ase(self):
+        """Test snb-generate with --code ase (writes input_structure.xyz only)."""
+        result, _, _, _ = self._run_cli(
+            [
+                "generate",
+                "-d",
+                f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR",
+                "-b",
+                f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR",
+                "-c",
+                "0",
+                "--code",
+                "ase",
+            ],
+        )
+        assert result.exit_code == 0
+        dist_folder = "v_Cd_Td_Te2.83_0/Bond_Distortion_-30.0%"
+        # Only the ASE input structure is written (no VASP files)
+        assert os.listdir(dist_folder) == ["input_structure.xyz"]
+        atoms = ase.io.read(f"{dist_folder}/input_structure.xyz")
+        assert atoms.info == {"charge": 0, "spin": 1}  # even electron count: singlet
+        assert "oxi_states" not in atoms.arrays
+
+    def test_analyse_ase(self):
+        """Test snb-analyse with --code ase (structures read from ase_relaxed.xyz)."""
+        setup_ase_defect_dirs(self.ASE_TEST_DIR, self.ase_energies)
+        result, _, _, _ = self._run_cli(
+            ["analyse", "-p", self.ASE_TEST_DIR, "-d", "v_Cd_0", "--code", "ase"]
+        )
+        assert result.exit_code == 0
+
+        dataframe = pd.read_csv(f"{self.ASE_TEST_DIR}/v_Cd_0/v_Cd_0.csv")
+        assert len(dataframe) == 5  # 4 distortions and Unperturbed
+        # Displacements calculated for every structure (none stored as "Not converged")
+        displacement_column = [column for column in dataframe.columns if "Displacements" in column][0]
+        assert dataframe[displacement_column].notna().all()
+
+    def test_regenerate_ase(self):
+        """Test snb-regenerate with --code ase and no --filename (default ase_relaxed.xyz used)."""
+        setup_ase_defect_dirs(self.ASE_TEST_DIR, self.ase_energies)
+        result, _, _, _ = self._run_cli(["regenerate", "-p", self.ASE_TEST_DIR, "--code", "ase"])
+        assert result.exit_code == 0
+
+        # v_Cd_0 energy-lowering distortion written for v_Cd_+1, with its own charge and spin
+        new_input = f"{self.ASE_TEST_DIR}/v_Cd_+1/Bond_Distortion_-10.0%_from_0/input_structure.xyz"
+        assert ase.io.read(new_input).info == {"charge": 1, "spin": 2}
+        assert not os.path.exists(f"{self.ASE_TEST_DIR}/v_Cd_0/Bond_Distortion_-10.0%_from_+1")
+
+    def test_groundstate_ase(self):
+        """Test snb-groundstate with --code ase, from the top-level and within a defect folder."""
+        setup_ase_defect_dirs(self.ASE_TEST_DIR, self.ase_energies)
+        ase_args = ["--code", "ase", "-sf", "ase_relaxed.xyz", "-gsf", "input_structure.xyz"]
+        groundstate_file = f"{self.ASE_TEST_DIR}/v_Cd_0/Groundstate/input_structure.xyz"
+
+        # Test running from the top-level directory: lowest-energy ase_relaxed.xyz (-10%) copied
+        result, _, _, _ = self._run_cli(["groundstate", "-p", self.ASE_TEST_DIR, *ase_args])
+        assert result.exit_code == 0
+        assert np.isclose(ase.io.read(groundstate_file).get_potential_energy(), -101.0)
+        shutil.rmtree(f"{self.ASE_TEST_DIR}/v_Cd_0/Groundstate")
+
+        # Test running within the defect folder
+        os.chdir(f"{self.ASE_TEST_DIR}/v_Cd_0")
+        result, _, _, _ = self._run_cli(["groundstate", *ase_args])
+        os.chdir(file_path)
+        assert result.exit_code == 0
+        assert np.isclose(ase.io.read(groundstate_file).get_potential_energy(), -101.0)
+
+    @patch("shakenbreak.mlip._load_mlip_calculator")
+    def test_run_ase(self, mock_load_calculator):
+        """
+        Test snb-run-ase from the top-level, a defect and a distortion folder, and with no distortion
+        folders. A Lennard-Jones calculator is used in place of the MLIP, so no MLIP package is needed.
+        """
+        mock_load_calculator.return_value = lj_calculator()
+        ase_cdte_dir = os.path.join(self.DATA_DIR, "ase", "CdTe")  # input_structure.xyz files only
+        # Only a few steps, as convergence isn't checked here
+        model_args = ["--mlip", "mace", "--model", "some/dir/foo.model", "--steps", "2"]
+
+        # Test running from the top-level directory: all 10 distortion folders relaxed
+        shutil.copytree(ase_cdte_dir, self.ASE_TEST_DIR)
+        os.chdir(self.ASE_TEST_DIR)
+        result, _, _, _ = self._run_cli(["run_ase", *model_args])
+        os.chdir(file_path)
+        assert result.exit_code == 0
+        mock_load_calculator.assert_called_with("mace", "some/dir/foo.model", device="cpu", head=None)
+        relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
+        assert len(relaxed_files) == 10
+        # Model label: MLIP and model file name (without its directory)
+        for file in relaxed_files:
+            assert ase.io.read(file).info["calc_label"] == "mace:foo.model"
+        shutil.rmtree(self.ASE_TEST_DIR)
+
+        # Test running within a defect folder: only its 5 distortion folders relaxed
+        shutil.copytree(ase_cdte_dir, self.ASE_TEST_DIR)
+        os.chdir(f"{self.ASE_TEST_DIR}/v_Cd_0")
+        result, _, _, _ = self._run_cli(["run_ase", *model_args])
+        os.chdir(file_path)
+        assert result.exit_code == 0
+        relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
+        assert len(relaxed_files) == 5
+        assert all(file.startswith(f"{self.ASE_TEST_DIR}/v_Cd_0/") for file in relaxed_files)
+        shutil.rmtree(self.ASE_TEST_DIR)
+
+        # Test running within a distortion folder, with --head: only that folder relaxed, and the
+        # head added to the model label
+        shutil.copytree(ase_cdte_dir, self.ASE_TEST_DIR)
+        os.chdir(f"{self.ASE_TEST_DIR}/v_Cd_0/Dimer")
+        result, _, _, _ = self._run_cli(["run_ase", *model_args, "--head", "omat_pbe"])
+        os.chdir(file_path)
+        assert result.exit_code == 0
+        mock_load_calculator.assert_called_with(
+            "mace", "some/dir/foo.model", device="cpu", head="omat_pbe"
+        )
+        relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
+        assert relaxed_files == [f"{self.ASE_TEST_DIR}/v_Cd_0/Dimer/ase_relaxed.xyz"]
+        assert ase.io.read(relaxed_files[0]).info["calc_label"] == "mace:foo.model:omat_pbe"
+        shutil.rmtree(self.ASE_TEST_DIR)
+
+        # Test warning when there are no distortion folders: nothing run
+        os.mkdir(self.ASE_TEST_DIR)
+        os.chdir(self.ASE_TEST_DIR)
+        with warnings.catch_warnings():  # show the warning even if raised by an earlier test
+            warnings.simplefilter("always")
+            result, _, _, w = self._run_cli(["run_ase", *model_args])
+        os.chdir(file_path)
+        assert result.exit_code == 0
+        assert any("No distortion folders containing" in str(warning.message) for warning in w)
+        assert os.listdir(self.ASE_TEST_DIR) == []

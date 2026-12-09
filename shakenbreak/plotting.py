@@ -293,7 +293,7 @@ def _get_displacement_dict(
             each structure and the unperturbed one.
         code (:obj:`str`, optional):
             Code used for the geometry relaxations. Valid code names are:
-            "vasp", "espresso", "cp2k" and "fhi-aims" (case insensitive).
+            "vasp", "espresso", "cp2k", "fhi-aims", "ase" (case insensitive).
             (Default: "vasp")
 
     Returns:
@@ -771,6 +771,7 @@ def _format_legend(
 def plot_all_defects(
     defect_charges_dict: dict,
     output_path: str = ".",
+    code: str = "vasp",
     add_colorbar: bool = False,
     metric: str = "max_dist",
     max_energy_above_unperturbed: float = 0.5,
@@ -796,6 +797,11 @@ def plot_all_defects(
             Path to top-level directory with your distorted defect calculations and
             distortion_metadata.json file.
             (Default: current directory)
+        code (:obj:`str`, optional):
+            Code used for the geometry relaxations, used to parse the
+            structures for the colorbar. Valid code names are: "vasp",
+            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
+            (Default: "vasp")
         add_colorbar (:obj:`bool`):
             Whether to add a colorbar indicating structural similarity between
             each structure and the unperturbed one.
@@ -949,6 +955,7 @@ def plot_all_defects(
             defect_species=defect_species,
             energies_dict=info_dict.get("energies_dict"),
             output_path=output_path,
+            code=code,
             neighbour_atom=info_dict.get("neighbour_atom"),
             num_nearest_neighbours=info_dict.get("num_nearest_neighbours"),
             add_colorbar=add_colorbar,
@@ -971,6 +978,7 @@ def plot_defect(
     defect_species: str,
     energies_dict: dict,
     output_path: str | None = ".",
+    code: str = "vasp",
     neighbour_atom: str | None = None,
     num_nearest_neighbours: int | None = None,
     add_colorbar: bool | None = False,
@@ -1002,6 +1010,11 @@ def plot_defect(
             Path to top-level directory with your distorted defect calculations
             (to calculate structure comparisons and save plots)
             (Default: current directory)
+        code (:obj:`str`, optional):
+            Code used for the geometry relaxations, used to parse the
+            structures for the colorbar. Valid code names are: "vasp",
+            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
+            (Default: "vasp")
         neighbour_atom (:obj:`str`):
             Name(s) of distorted neighbour atoms (e.g. 'Cd'). If not specified,
             will be parsed from distortion_metadata.json file.
@@ -1125,6 +1138,7 @@ def plot_defect(
         add_colorbar, energies_dict, disp_dict = _get_displacement_dict(
             defect_species=defect_species,
             output_path=output_path,
+            code=code,
             add_colorbar=add_colorbar,
             metric=metric,
             energies_dict=energies_dict,

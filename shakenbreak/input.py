@@ -2969,6 +2969,90 @@ class Distortions:
 
         return distorted_defects_dict, self.distortion_metadata
 
+    def write_ase_files(
+        self,
+        output_path: str = ".",
+        spin: dict | None = None,
+        verbose: bool | None = None,
+    ) -> tuple[dict, dict]:
+        """
+        Generates structure files for ASE relaxations of all output
+        structures from ``Distortions.apply_distortions()``, as
+        ``input_structure.xyz`` (extended XYZ) in each distortion folder.
+
+        Each structure has the defect charge state in ``atoms.info["charge"]``,
+        and the spin multiplicity (2S+1) in ``atoms.info["spin"]``. By default,
+        the multiplicity is the lowest value allowed by the number of electrons
+        (1 if even, 2 if odd), unless set with ``spin``. These are the keys read
+        by ASE calculators for charge/spin-aware models (e.g. MACE). Oxidation
+        states are not written.
+
+        See the ``Distortions.apply_distortions()`` docstring for info on
+        the distortion generation approach.
+
+        Args:
+            output_path (:obj:`str`, optional):
+                Path to directory in which to write distorted defect structures
+                (Default is current directory: ".")
+            spin (:obj:`dict`, optional):
+                Spin multiplicities (2S+1) for specific defect charge states, as
+                ``{folder_name: multiplicity}``, where ``folder_name`` is the defect
+                charge state folder name (e.g. ``{"v_Cd_0": 3, "v_Cd_+1": 4}``).
+                Multiplicities must be >= 1 and consistent with the number of electrons. Charge
+                states not in ``spin`` use default values (1 for even, 2 for odd corresponding
+                to S = 0, S = 1/2).
+                (Default: None)
+            verbose (:obj:`bool`, optional):
+                Whether to print distortion information (bond atoms and
+                distances).
+                (Default: None -- medium level verbosity)
+
+        Returns:
+            :obj:`tuple`:
+                Tuple of dictionaries with new defects_dict (containing the
+                distorted structures) and defect distortion parameters.
+        """
+        if spin is None:
+            spin = {}
+
+        distorted_defects_dict, self.distortion_metadata = self.apply_distortions(
+            verbose=verbose,
+        )
+
+        for folder_path, (  # loop for each defect in dict
+            struct,
+            charge,
+        ) in self._prepare_distorted_defect_inputs(
+            distorted_defects_dict, output_path, include_charge_state=True
+        ).items():
+            atoms = AseAtomsAdaptor.get_atoms(struct)
+            atoms.arrays.pop("oxi_states", None) # Remove oxidation states from .xyz file
+            atoms.info["charge"] = charge
+            nelm = atoms.get_atomic_numbers().sum() - charge
+            defect_name = Path(folder_path).parent.name
+
+            # Default: lowest spin multiplicity (2S+1) allowed by the electron count
+            # (matching convention for MACE-OMol, UMA, etc.)
+            # Note: MACE-POLAR uses ['total_spin'] instead.
+            default_spin = 1 if nelm % 2 == 0 else 2
+            atoms.info["spin"] = default_spin
+
+            # Override with user-specified multiplicity, if physically valid
+            if defect_name in spin:
+                user_spin = spin[defect_name]
+                if user_spin >= 1 and (user_spin - 1) % 2 == nelm % 2:
+                    atoms.info["spin"] = user_spin
+                else:
+                    warnings.warn(
+                        f"Spin multiplicity {user_spin} for {defect_name} with {nelm} electrons is "
+                        f"invalid (must be >= 1, odd for even electron counts and even for odd). "
+                        f"Using default value of {default_spin} instead."
+                    )
+
+            io.write(f"{folder_path}/input_structure.xyz",atoms,format='extxyz')
+
+        return distorted_defects_dict, self.distortion_metadata
+
     @classmethod
     def from_structures(
         cls,

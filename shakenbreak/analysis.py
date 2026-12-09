@@ -388,7 +388,7 @@ def get_structures(
     output_path: str = ".",
     bond_distortions: list | None = None,
     code: str | None = "vasp",
-    structure_filename: str | None = "CONTCAR",
+    structure_filename: str | None = None,
 ) -> dict:
     """
     Import all structures found with rattling & bond distortions, and
@@ -415,7 +415,7 @@ def get_structures(
             (Default: vasp)
         structure_filename (:obj:`str`, optional):
             Name of the file containing the structure.
-            (Default: CONTCAR)
+            (Default: None, default output file for `code` used in io.parse_structure)
 
     Returns:
         :obj:`dict`:
@@ -450,8 +450,8 @@ def get_structures(
                     except Exception:
                         warnings.warn(
                             f"Unable to parse structure at {output_path}/"
-                            f"{defect_species}/{structure_filename}"
-                            f"/{distortion_subdirectory}/, storing as 'Not converged'"
+                            f"{defect_species}/{distortion_subdirectory}"
+                            f", storing as 'Not converged'"
                         )
                         defect_structures_dict[distortion] = "Not converged"
     else:
