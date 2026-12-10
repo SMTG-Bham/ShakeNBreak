@@ -908,6 +908,19 @@ class AnalyseDefectsTestCase(unittest.TestCase):
             pd.testing.assert_frame_equal(mags[-0.6], mags_dict_test[-0.6])
             pd.testing.assert_frame_equal(mags[-0.5], mags_dict_test[-0.5])
 
+        # User gives defect_site = 0 (site index), with distortion_metadata.json present (not used):
+        mags = analysis.get_site_magnetizations(
+            defect_species="v_O_s1_0",
+            output_path=os.path.join(self.DATA_DIR, "vasp"),
+            distortions=[-0.6],
+            defect_site=0,
+        )
+        struct = Structure.from_file(f"{self.DATA_DIR}/vasp/v_O_s1_0/Bond_Distortion_-60.0%/CONTCAR")
+        self.assertEqual(
+            mags[-0.6].filter(like="Dist.").iloc[:, 0].to_dict(),
+            {f"Ce({i})": round(struct.get_distance(0, i), 2) for i in [16, 20]},  # not 2.46 (to vacancy)
+        )
+
         # Non existent structure
         self.copy_v_Ti_OUTCARs()
         os.mkdir(f"{self.DATA_DIR}/vasp/vac_1_Ti_0/Bond_Distortion_20.0%")

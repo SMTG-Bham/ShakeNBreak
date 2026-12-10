@@ -1541,7 +1541,7 @@ class Distortions:
         bond_distortions: list | None = None,
         local_rattle: bool = False,
         distorted_elements: dict | None = None,
-        distorted_atoms: list | None = None,
+        distorted_atoms: dict | list | None = None,
         dimer_bond_length: float | None = None,
         **mc_rattle_kwargs,
     ):
@@ -1636,14 +1636,19 @@ class Distortions:
                 (e.g {'vac_1_Cd': ['Te']}). If None, the closest neighbours to
                 the defect are chosen.
                 (Default: None)
-            distorted_atoms (:obj:`list`):
+            distorted_atoms (:obj:`dict` or :obj:`list`):
                 Optional argument to specify the indices of the neighbouring
-                atoms to distort for each defect (with indices starting from 0,
-                matching python / ``pymatgen`` 0-indexing) for each defect, in
-                the form of a dictionary with format:
-                ``{'defect_name': [index_1, index_2, ...]}`` (e.g
-                ``{'vac_1_Cd': [0, 2]}``).
-                If None (default), the closest neighbours to the defect are chosen.
+                atoms to distort, in the defect supercell
+                (``DefectEntry.sc_entry.structure``; with indices starting from
+                0, matching python / ``pymatgen`` 0-indexing), as a dictionary
+                with format: ``{'defect_name': [index_1, index_2, ...]}`` (e.g
+                ``{'vac_1_Cd': [0, 2]}``), or a list of indices to use for all
+                defects. If None (default), or for defects not in the
+                dictionary, the closest neighbours to the defect are chosen.
+                Note that if this supercell is not sorted by electronegativity
+                (as ``doped``-generated supercells are), its site order differs
+                from that of the written (sorted) structure files and
+                ``distortion_metadata.json``.
             dimer_bond_length (:obj:`float`):
                 The bond length to set generated dimers in dimer distortions to,
                 in Å. If ``None`` (default), uses ``distortions.get_dimer_bond_length``
@@ -1787,6 +1792,12 @@ class Distortions:
                 f"or a list/dictionary of, or single, DefectEntry object(s). E.g.: [DefectEntry(), "
                 f"DefectEntry(), ...], or single DefectEntry, but got type {type(defect_entries)} "
                 f"instead. See `Distortions()` docstring!"
+            )
+
+        if isinstance(distorted_atoms, dict) and (unmatched := distorted_atoms.keys() - self.defects_dict):
+            warnings.warn(
+                f"Defect names {unmatched} in `distorted_atoms` do not match any of the input defects "
+                f"({list(self.defects_dict)}), so will be ignored."
             )
 
         list_of_defect_entries = next(iter(self.defects_dict.values()))
@@ -2331,6 +2342,9 @@ class Distortions:
                 defect_name=defect_name,
                 distorted_elements=self.distorted_elements,
             )
+            distorted_atoms = self.distorted_atoms  # list of indices (for all defects), or...
+            if isinstance(distorted_atoms, dict):  # ...{defect_name: [indices]} (defaults if not listed)
+                distorted_atoms = distorted_atoms.get(defect_name)
             number_electrons = self._parse_number_electrons(
                 defect_name=defect_name,
                 oxidation_states=self.oxidation_states,
@@ -2366,7 +2380,7 @@ class Distortions:
                     local_rattle=self.local_rattle,
                     stdev=self.stdev,
                     distorted_element=distorted_element,
-                    distorted_atoms=self.distorted_atoms,
+                    distorted_atoms=distorted_atoms,
                     verbose=verbose is True,  # high level verbosity,
                     oxidation_states=self.oxidation_states,
                     dimer_bond_length=self.dimer_bond_length,

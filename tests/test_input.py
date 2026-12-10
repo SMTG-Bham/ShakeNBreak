@@ -3508,6 +3508,20 @@ class InputTestCase(unittest.TestCase):
             output[1]["defects"]["v_Cd_C1_Se2.68"]["charges"][0]["distorted_atoms"],
             [[57, "Se"], [33, "Te"]],
         )
+        # dictionary form; with default (closest) neighbours, and a warning, for unmatched defect names:
+        for name in ["v_Cd_C1_Se2.68", "typo"]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                dist = input.Distortions(
+                    [self.V_Cd_in_CdSeTe_entry], distorted_atoms={name: [33, 57]}, bond_distortions=[-0.2]
+                )
+            typo = name == "typo"
+            assert any("do not match any of the input defects" in str(i.message) for i in w) == typo
+            metadata = dist.apply_distortions()[1]
+            assert metadata["defects"]["v_Cd_C1_Se2.68"]["charges"][0]["distorted_atoms"] == [
+                [57, "Se"],
+                [62, "Se"] if typo else [33, "Te"],
+            ]
         # Test when user doesn't specify enough neighbours to distort
         dist = input.Distortions(
             defect_entries=[

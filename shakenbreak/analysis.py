@@ -1030,7 +1030,7 @@ def get_site_magnetizations(
     defect_site_coords = None
     if isinstance(defect_site, (list, np.ndarray)):
         defect_site_coords = defect_site
-    elif not defect_site and os.path.exists(f"{output_path}/distortion_metadata.json"):
+    elif defect_site is None and os.path.exists(f"{output_path}/distortion_metadata.json"):
         # look for defect site, in order to include the distance between sites with significant
         # magnetization and the defect
         with open(f"{output_path}/distortion_metadata.json") as f:
@@ -1044,7 +1044,6 @@ def get_site_magnetizations(
                     f"distance between defect and sites with significant "
                     f"magnetization."
                 )
-                defect_site = None
 
     for distortion in distortions:
         dist_label = _get_distortion_filename(distortion)  # get filename

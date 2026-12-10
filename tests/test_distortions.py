@@ -429,6 +429,19 @@ class DistortionTestCase(unittest.TestCase):
             min_dist, 1.5
         )  # Si-O dimer bond length is larger than min_dist in orig structure
 
+    def test_site_index_0(self):
+        """Test site index 0 (falsy) in verbose dimer distortions and ``distorted_atoms`` sequences."""
+        bulk = Structure.from_file(os.path.join(self.VASP_CDTE_DATA_DIR, "CdTe_Bulk_Supercell_POSCAR"))
+        with patch("builtins.print") as mock_print:
+            output = distortions.apply_dimer_distortion(bulk, site_index=0, verbose=True)
+        assert "Defect Site Index / Frac Coords: 0\n" in mock_print.call_args[0][0]
+        assert output["defect_site_index"] == 0
+        for distorted_atoms in [(33, 42), np.array([33, 42])]:
+            output = distortions.distort(
+                self.V_Cd_struc, 2, 0.8, frac_coords=np.array([0, 0, 0]), distorted_atoms=distorted_atoms
+            )
+            assert output["distorted_atoms"] == [[42, "Te"], [33, "Te"]]
+
 
 if __name__ == "__main__":
     unittest.main()
