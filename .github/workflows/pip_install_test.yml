@@ -33,7 +33,8 @@ jobs:
         run: |
           sleep 360  # wait 10 minutes for PyPI to update with the new release
           python -m pip install --upgrade pip
-          pip install shakenbreak[tests]  # install only from PyPI
+          # install only from PyPI; matplotlib<3.11 as plot baselines were generated with <3.11:
+          pip install shakenbreak[tests] "matplotlib<3.11"
 
       - name: Test
         run: |
