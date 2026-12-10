@@ -3326,11 +3326,18 @@ Chosen VASP error message: {error_string}
         # Test no exception when run with no arguments in top-level folder
         os.chdir(self.EXAMPLE_RESULTS)
         result, _, _, _ = self._run_cli(["analyse"])
+        self.assertEqual(  # each defect analysed once (no repeat of last defect)
+            result.output.count("Saved results to"), result.output.count("\nAnalysing ")
+        )
         self.assertFalse(
             any(os.path.exists(i) for i in os.listdir() if (i.endswith(".csv") or i.endswith(".yaml")))
         )
         self.assertTrue(os.path.exists("v_Ti_0/v_Ti_0.csv"))  # parsed successfully
         os.chdir(file_path)
+
+        with CliRunner().isolated_filesystem():  # top-level folder with no defect folders
+            result, _, _, _ = self._run_cli(["analyse"])
+        self.assertEqual(result.exit_code, 0)
 
     def test_plot(self):
         """Test plot() function"""

@@ -971,6 +971,7 @@ def analyse(defect, path, code, ref_struct, verbose):
         for defect in defect_dirs:
             print(f"\nAnalysing {defect}...")
             analyse_single_defect(defect, path, code, ref_struct, verbose)
+        return
 
     defect = defect.strip("/")  # Remove trailing slash if present
     # Check if defect present in path:
