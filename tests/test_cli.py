@@ -290,7 +290,7 @@ class CLITestCase(unittest.TestCase):
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ["
             "'-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
-            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.25 Å",
+            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.25 \u00c5",
             result.output,
         )
         defect_name = "v_Cd_Td_Te2.83"
@@ -367,7 +367,7 @@ class CLITestCase(unittest.TestCase):
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ["
             "'-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
-            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Å",
+            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5",
             result.output,
         )
         self.assertIn(f"Defect: {defect_name}", result.output)
@@ -970,7 +970,7 @@ class CLITestCase(unittest.TestCase):
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ["
             "'-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
-            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Å",
+            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5",
             result.output,
         )
         defect_name = "Te_Cd_Td_Te2.83"
@@ -1147,7 +1147,7 @@ oxidation_states:
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ["
             "'-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
-            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Å",
+            "'0.6', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5",
             result.output,
         )
         defect_name = "v_Cd_Td_Te2.83"
@@ -1192,8 +1192,8 @@ local_rattle: False
         self.assertIn("Auto site-matching identified", result.output)  # medium verbosity
         self.assertIn("Oxidation states were not explicitly set", result.output)
         self.assertIn(
-            "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', "
-            "'0.0', '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Å",
+            "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', '0.0',"
+            " '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5",
             result.output,
         )
         self.assertIn(f"Defect: {defect_name}", result.output)
@@ -1280,7 +1280,7 @@ local_rattle: False
         self.assertIn("Oxidation states were not explicitly set", result.output)
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', "
-            "'0.0', '0.25', '0.5']. Then, will rattle with a std dev of 0.25 Å",
+            "'0.0', '0.25', '0.5']. Then, will rattle with a std dev of 0.25 \u00c5",
             result.output,
         )
         self.assertIn("Defect: Wally_McDoodle", result.output)
@@ -1469,7 +1469,7 @@ POTCAR:
         self.assertIn("Oxidation states were not explicitly set", result.output)
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']."
-            " Then, will rattle with a std dev of 0.25 Å",
+            " Then, will rattle with a std dev of 0.25 \u00c5",
             result.output,
         )
         self.assertIn(f"Defect: {defect_name}", result.output)
@@ -1716,7 +1716,7 @@ POTCAR:
         )  # Defect name not parsed from config
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 Å",
+            "will rattle with a std dev of 0.28 \u00c5",
             result.output,  # test auto-determined stdev and bond length
         )
         # Only neutral charge state
@@ -1776,7 +1776,7 @@ POTCAR:
         )  # Defect name not parsed from config
         self.assertIn(
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 Å",
+            "will rattle with a std dev of 0.28 \u00c5",
             result.output,  # test auto-determined stdev and bond length
         )
         self.assertIn(
@@ -3942,13 +3942,13 @@ Chosen VASP error message: {error_string}
         """Test the snb-mag command"""
         result, _, _, _ = self._run_cli(["mag", "-v", "-o", f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed/OUTCAR"],
         )
-        self.assertIn("Magnetisation is above threshold (>0.01 μB/atom)", result.output)
+        self.assertIn("Magnetisation is above threshold (>0.01 \u00b5B/atom)", result.output)
         self.assertEqual(result.exit_code, 1)
 
         # test defaulting to current OUTCAR:
         os.chdir(f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed")
         result, _, _, _ = self._run_cli(["mag", "-v"])
-        self.assertIn("Magnetisation is above threshold (>0.01 μB/atom)", result.output)
+        self.assertIn("Magnetisation is above threshold (>0.01 \u00b5B/atom)", result.output)
         self.assertEqual(result.exit_code, 1)
 
         # test quiet output when no args set (no help message printed!)
@@ -3960,7 +3960,39 @@ Chosen VASP error message: {error_string}
         with open("INCAR", "w") as f:
             f.write("ISPIN = 2")
         result, _, _, _ = self._run_cli(["mag", "-v", "-t", "1"])
-        self.assertIn("Magnetisation is below threshold (<1.0 μB/atom)", result.output)
+        self.assertIn("Magnetisation is below threshold (<1.0 \u00b5B/atom)", result.output)
+        self.assertEqual(result.exit_code, 0)
+
+    def test_verbose_output_non_utf8_stdout(self):
+        """
+        Test that verbose ``snb-generate`` (incl. dimer info) and ``snb-mag`` output does not crash
+        with a non-UTF-8 stdout (e.g. redirected output on Windows, or a non-UTF-8 locale).
+        """
+        os.chdir(os.path.dirname(__file__))
+        runner = CliRunner(charset="cp1252")  # stdout encoding
+        result = runner.invoke(
+            snb,
+            [
+                "generate",
+                "-d",
+                f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR",
+                "-b",
+                f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR",
+                "-c 0",
+                "-v",
+            ],
+            catch_exceptions=False,
+        )
+        self.assertEqual(result.exit_code, 0)
+        self.assertIn("will rattle with a std dev of 0.28 \u00c5", result.output)
+        self.assertIn("Distorted Neighbour Distances: 2.76 \u00c5", result.output)  # dimer info
+
+        os.chdir(f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed")
+        with open("INCAR", "w") as f:
+            f.write("ISPIN = 2")
+        result = runner.invoke(snb, ["mag", "-v", "-t", "1"])
+        if_present_rm("INCAR")
+        self.assertIn("Magnetisation is below threshold (<1.0 \u00b5B/atom)", result.output)
         self.assertEqual(result.exit_code, 0)
 
 

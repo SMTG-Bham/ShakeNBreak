@@ -325,7 +325,7 @@ def analyse_defect_site(
         for i in crystalNN.get_nn_info(struct, site_index)
     ]
     bond_length_df = pd.DataFrame(bond_lengths)
-    print("\nBond-lengths (in \u212b) to nearest neighbours: ")
+    print("\nBond-lengths (in \u00c5) to nearest neighbours: ")
     if _isipython():
         display(bond_length_df)
         print()  # spacing

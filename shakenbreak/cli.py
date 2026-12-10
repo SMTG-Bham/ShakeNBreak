@@ -1487,11 +1487,11 @@ def mag(outcar, threshold, verbose):
             and sum(abs_mag_values) < threshold * 10  # total moment less than 10x threshold
         ):
             if verbose:
-                print(f"Magnetisation is below threshold (<{threshold} μB/atom)")
+                print(f"Magnetisation is below threshold (<{threshold} \u00b5B/atom)")
             sys.exit(0)
         else:
             if verbose:
-                print(f"Magnetisation is above threshold (>{threshold} μB/atom)")
+                print(f"Magnetisation is above threshold (>{threshold} \u00b5B/atom)")
             sys.exit(1)
 
     except Exception:

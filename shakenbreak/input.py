@@ -2083,7 +2083,7 @@ class Distortions:
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             f"{rounded_distortions}.",
-            f"Then, will rattle with a std dev of {stdev:.2f} \u212b \n",
+            f"Then, will rattle with a std dev of {stdev:.2f} \u00c5 \n",
         )
 
     def _get_bond_distortions(
