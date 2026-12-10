@@ -10,11 +10,13 @@ import datetime
 import os
 import shutil
 import warnings
+from io import StringIO
 from pathlib import Path
 
 import ase
 import numpy as np
 from ase.calculators.castep import Castep
+from ase.io.castep import read_param
 from doped import _ignore_pmg_warnings
 from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeout, most_common_oxi
 from doped.generation import DefectsGenerator, name_defect_entries
@@ -2868,7 +2870,15 @@ class Distortions:
                 try:
                     calc = Castep(directory=f"{folder_path}")
                     calc.set_kpts({"size": (1, 1, 1), "gamma": True})
-                    calc.merge_param(input_file)
+                    try:  # read as UTF-8 (ignoring any byte-order mark), else with the locale encoding
+                        with open(input_file, encoding="utf-8-sig") as f:
+                            param_text = f.read()
+                    except UnicodeDecodeError:  # e.g. non-ASCII .param file written by ASE on Windows
+                        with open(input_file) as f:
+                            param_text = f.read()
+                    # read_param rather than merge_param, to ignore `# ASE_INTERFACE` options (e.g. a stale
+                    # `_directory` in a .param file previously written by ASE/ShakeNBreak):
+                    read_param(fd=StringIO(param_text), calc=calc)
                     calc.param.charge = charge  # Defect charge state
                     calc.set_atoms(atoms)
                     calc.initialize()  # this writes the .param file

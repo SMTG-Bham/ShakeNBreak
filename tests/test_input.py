@@ -3238,6 +3238,42 @@ class InputTestCase(unittest.TestCase):
         # The input_file option is tested through the test for `generate_all()`
         # (in `test_cli.py`)
 
+    def test_write_castep_files_reused_param(self):
+        """
+        Test using a ``castep.param`` previously written by ``ASE``/``ShakeNBreak`` (with a stale
+        ``# ASE_INTERFACE _directory`` line) as ``input_file``, with and without a byte-order mark, which
+        previously redirected the generated files to the stale directory (or failed to write them).
+        """
+        dist = input.Distortions({"vac_1_Cd": self.V_Cd_entries}, bond_distortions=[0.3], stdev=0)
+        old_param = os.path.join(self.CASTEP_DATA_DIR, "vac_1_Cd_0/Bond_Distortion_30.0%/castep.param")
+        with open(old_param, encoding="utf-8") as f:
+            old_param_lines = f.readlines()
+        assert any("_directory : /home/ireaml" in line for line in old_param_lines)
+        cwd_contents = set(os.listdir())
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            bom_param = os.path.join(tmp_dir, "bom_castep.param")
+            with open(bom_param, "w", encoding="utf-8-sig") as f:
+                f.writelines(old_param_lines)
+            for i, input_file in enumerate([old_param, bom_param]):
+                output_path = os.path.join(tmp_dir, f"run_{i}")
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    dist.write_castep_files(input_file=input_file, output_path=output_path)
+                assert not any("Problem setting up" in str(warning.message) for warning in w)
+                folders = [root for root, _dirs, files in os.walk(output_path) if "castep.cell" in files]
+                assert len(folders) > 5
+                assert all(os.path.exists(f"{folder}/castep.param") for folder in folders)
+                with open(f"{output_path}/vac_1_Cd_0/Bond_Distortion_30.0%/castep.param") as f:
+                    generated_param_lines = f.readlines()
+                assert not any("/home/ireaml" in line for line in generated_param_lines)
+                generated_params, old_params = (  # parameters (incl. charge), ignoring comments/header
+                    [line for line in lines if line.strip() and not line.startswith("#")]
+                    for lines in [generated_param_lines, old_param_lines]
+                )
+                assert generated_params == old_params
+            assert set(os.listdir(tmp_dir)) == {"bom_castep.param", "run_0", "run_1"}
+        assert set(os.listdir()) == cwd_contents
+
     def test_write_fhi_aims_files(self):
         """Test method write_fhi_aims_files"""
         oxidation_states = {"Cd": +2, "Te": -2}
