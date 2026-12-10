@@ -5,6 +5,7 @@ FHI-aims, CASTEP and CP2K.
 
 import contextlib
 import datetime
+import locale
 import os
 import warnings
 
@@ -56,6 +57,8 @@ def parse_energies(
             Path to the ``energies_file``.
     """
     from shakenbreak.analysis import _format_distortion_names, _sort_data
+
+    defect = os.path.normpath(defect)  # remove trailing slash if present
 
     def _match(filename, grep_string):
         """Helper function to grep for a string in a file."""
@@ -115,6 +118,8 @@ def parse_energies(
         converged = False
         if os.path.exists(os.path.join(defect_dir, dist, "OUTCAR")):
             outcar = os.path.join(defect_dir, dist, "OUTCAR")
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
+            outcar = os.path.join(defect_dir, dist, filename)
         if outcar:  # regrep faster than using Outcar/vasprun class
             with contextlib.suppress(IndexError):
                 energy = _match(outcar, r"entropy=.*energy\(sigma->0\)\s+=\s+([\d\-\.]+)")[0][0][
@@ -127,9 +132,9 @@ def parse_energies(
 
     def parse_espresso_energy(defect_dir, dist, energy, espresso_out):
         """Parse Quantum Espresso energy from ``espresso.out`` file."""
-        if os.path.join(defect_dir, dist, "espresso.out"):  # Default SnB output filename
+        if os.path.exists(os.path.join(defect_dir, dist, "espresso.out")):  # default SnB output filename
             espresso_out = os.path.join(defect_dir, dist, "espresso.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             espresso_out = os.path.join(defect_dir, dist, filename)
         if espresso_out:
             energy_in_Ry = _match(espresso_out, r"!    total energy\s+=\s+([\d\-\.]+)")
@@ -141,25 +146,30 @@ def parse_energies(
     def parse_cp2k_energy(defect_dir, dist, energy, cp2k_out):
         """Parse CP2K energy from relax.out file."""
         converged = False
-        if os.path.join(defect_dir, dist, "relax.out"):
+        if os.path.exists(os.path.join(defect_dir, dist, "relax.out")):
             cp2k_out = os.path.join(defect_dir, dist, "relax.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             cp2k_out = os.path.join(defect_dir, dist, filename)
         if cp2k_out:
             converged = _match(cp2k_out, "GEOMETRY OPTIMIZATION COMPLETED")  # check if ionic
             # relaxation is converged
             energy_in_Ha = _match(cp2k_out, r"Total energy:\s+([\d\-\.]+)")  # Energy of first
             # match in Hartree
-            energy = float(Energy(energy_in_Ha[0][0][0], "Ha").to("eV"))
+            if energy_in_Ha:
+                energy = float(Energy(energy_in_Ha[0][0][0], "Ha").to("eV"))
+            else:
+                warnings.warn(
+                    f"No energy found in {cp2k_out} (e.g. calculation only just started), skipping"
+                )
         return converged, energy, cp2k_out
 
     def parse_castep_energy(defect_dir, dist, energy, castep_out):
         """Parse CASTEP energy from .castep file."""
         converged = False
-        output_files = [file for file in os.listdir(f"{defect_dir}/{dist}") if ".castep" in file]
+        output_files = [file for file in os.listdir(f"{defect_dir}/{dist}") if file.endswith(".castep")]
         if output_files and os.path.exists(f"{defect_dir}/{dist}/{output_files[0]}"):
             castep_out = f"{defect_dir}/{dist}/{output_files[0]}"
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             castep_out = os.path.join(defect_dir, dist, filename)
         if castep_out:
             # check if ionic relaxation is converged
@@ -168,17 +178,21 @@ def parse_energies(
             # and https://gitlab.mpcdf.mpg.de/nomad-lab/parser-castep/-/
             # blob/master/test/examples/TiO2-geom.castep
             converged = _match(castep_out, "Geometry optimization completed successfully.")
-            energy = _match(castep_out, r"Final Total Energy\s+([\d\-\.]+)")[0][0][
-                0
-            ]  # Energy of first match in eV
+            energy = _match(castep_out, r"Final Total Energy\s+([\d\-\.]+)")
+            if energy:
+                energy = energy[0][0][0]  # Energy of first match in eV
+            else:
+                warnings.warn(
+                    f"No energy found in {castep_out} (e.g. calculation only just started), skipping"
+                )
         return converged, energy, castep_out
 
     def parse_fhi_aims_energy(defect_dir, dist, energy, aims_out):
         """Parse FHI-aims energy from .out file."""
         converged = False
-        if os.path.join(defect_dir, dist, "aims.out"):
+        if os.path.exists(os.path.join(defect_dir, dist, "aims.out")):
             aims_out = os.path.join(defect_dir, dist, "aims.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             aims_out = os.path.join(defect_dir, dist, filename)
         if aims_out:
             converged = _match(aims_out, "converged.")  # check if ionic relaxation is converged
@@ -196,9 +210,8 @@ def parse_energies(
 
     energies = {"distortions": {}}  # maps each distortion to the energy of the optimised structure
 
-    if defect == os.path.basename(os.path.normpath(path)) and not [
-        dir for dir in path if (os.path.isdir(dir) and os.path.basename(os.path.normpath(dir)) == defect)
-    ]:  # if ``defect`` is in end of ``path`` and ``path`` doesn't have a subdirectory called ``defect``
+    if defect == os.path.basename(os.path.normpath(path)) and not os.path.isdir(f"{path}/{defect}"):
+        # if ``defect`` is in end of ``path`` and ``path`` doesn't have a subdirectory called ``defect``
         # then remove defect from end of path
         path = os.path.dirname(path)
 
@@ -491,6 +504,20 @@ def parse_structure(
 
 
 # Parse code input files
+def _read_input_file_lines(path: str) -> list:
+    """
+    Read the lines of a user input file, skipping any byte-order mark (BOM,
+    e.g. from Windows editors) and falling back to the locale encoding if
+    not UTF-8 (e.g. files written by ASE on Windows).
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return f.readlines()
+    except UnicodeDecodeError:
+        with open(path, encoding=locale.getpreferredencoding(False)) as f:
+            return f.readlines()
+
+
 def parse_qe_input(path: str) -> dict:
     """
     Parse the input file of Quantum Espresso and return it as a dictionary
@@ -517,8 +544,7 @@ def parse_qe_input(path: str) -> dict:
         "ATOMIC_FORCES",
         "SOLVENTS",
     ]
-    with open(path, encoding="utf-8") as f:
-        lines = f.readlines()
+    lines = _read_input_file_lines(path)
     params = {}
     for raw_line in lines:
         line = raw_line.strip().partition("#")[0]  # ignore in-line comments
@@ -570,8 +596,7 @@ def parse_fhi_aims_input(path: str) -> dict:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File {path} does not exist!")
-    with open(path, encoding="utf-8") as f:
-        lines = f.readlines()
+    lines = _read_input_file_lines(path)
     params = {}
     for raw_line in lines:
         line = raw_line.strip().partition("#")[0]  # ignore in-line comments

@@ -1248,7 +1248,6 @@ def write_groundstate_structure(
                 # _only_ if energies file already exists
                 warnings.simplefilter("ignore", category=UserWarning)
             energies_file = parse_energies(defect_species, output_path, verbose=verbose)
-            defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed
 
         if energies_file is None:
             warnings.warn(
@@ -1256,9 +1255,17 @@ def write_groundstate_structure(
                 f"defect species"
             )
             return
+        defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed
 
         # Get ground state distortion
         _, _, gs_distortion = analysis._sort_data(energies_file=energies_file, verbose=False)
+        if gs_distortion is None:  # no energies parsed (e.g. calculations not yet run, or failed)
+            warnings.warn(
+                f"No energies could be parsed for {defect_species} in {output_path}/{defect_species}, "
+                f"so cannot determine the ground state structure; skipping this defect species. If not "
+                f"using VASP, first parse the energies with `snb-parse --code <code>`."
+            )
+            return
 
         bond_distortion = analysis._get_distortion_filename(gs_distortion)
 
@@ -1310,8 +1317,7 @@ def write_groundstate_structure(
                     verbose=verbose,
                 )
     else:
-        species = output_path.split("/")[-1]
-        output_path = output_path.rsplit("/", 1)[0]
+        output_path, species = os.path.split(os.path.abspath(output_path))
 
         _write_single_groundstate(
             output_path=output_path,

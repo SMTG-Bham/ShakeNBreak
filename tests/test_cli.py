@@ -2674,6 +2674,9 @@ Chosen VASP error message: {error_string}
         _parse_v_Ti_and_check_output()
         print("Testing snb-parse, -v")
         _parse_v_Ti_and_check_output(verbose=True)
+        print("Testing snb-parse with trailing slash")  # e.g. from tab-completion
+        result, _, _, _ = self._run_cli(["parse", "-d", f"{defect}/", "-p", self.EXAMPLE_RESULTS])
+        self.assertEqual(result.exit_code, 0)
 
         [
             os.remove(f"{self.EXAMPLE_RESULTS}/{defect}/{file}")

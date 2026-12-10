@@ -1,11 +1,16 @@
 import os
+import shutil
+import tempfile
 import unittest
 import warnings
+from unittest.mock import patch
 
+from monty.serialization import loadfn
 from pymatgen.core.structure import Structure, Composition, IStructure, PeriodicSite
 
 from shakenbreak.analysis import _cached_calculate_atomic_disp
 from shakenbreak.io import (
+    parse_energies,
     parse_fhi_aims_input,
     parse_qe_input,
     read_structure_w_ase,
@@ -158,3 +163,94 @@ class IoTestCase(unittest.TestCase):
             "relax_geometry": ["bfgs", 0.001],
         }
         self.assertEqual(test_params, params)
+
+    def test_parse_input_bom_and_locale_encoding(self):
+        """Test parsing QE/FHI-aims input files with a BOM, or in a non-UTF-8 locale encoding."""
+        for parse_func, path in [
+            (parse_qe_input, os.path.join(self.DATA_DIR, "quantum_espresso/qe.in")),
+            (parse_fhi_aims_input, os.path.join(self.DATA_DIR, "fhi_aims/control.in")),
+        ]:
+            with open(path, encoding="utf-8") as f:
+                contents = f.read()
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(f"{tmp}/bom.in", "w", encoding="utf-8-sig") as f:  # BOM before first keyword
+                    f.write("".join(line for line in contents.splitlines(True) if line[0] != "#").lstrip())
+                self.assertEqual(parse_func(f"{tmp}/bom.in"), parse_func(path))
+
+                with open(f"{tmp}/latin1.in", "w", encoding="latin-1") as f:  # e.g. Windows-written file
+                    f.write(f"# Bond lengths in \u00c5\n{contents}")
+                with patch("locale.getpreferredencoding", return_value="latin-1"):
+                    self.assertEqual(parse_func(f"{tmp}/latin1.in"), parse_func(path))
+
+    def test_parse_energies_output_filename(self):
+        """Test ``parse_energies`` using ``filename`` when the default output file is absent."""
+        for code, subdir, default_output in [
+            ("espresso", "quantum_espresso", "espresso.out"),
+            ("cp2k", "cp2k", "relax.out"),
+            ("fhi-aims", "fhi_aims", "aims.out"),
+        ]:
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copytree(f"{self.DATA_DIR}/{subdir}/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")
+                dist_dir = f"{tmp}/vac_1_Cd_0/Bond_Distortion_30.0%"
+                os.rename(f"{dist_dir}/{default_output}", f"{dist_dir}/custom.out")
+                energies_file = parse_energies("vac_1_Cd_0", tmp, code=code, filename="custom.out")
+                assert loadfn(energies_file) == loadfn(f"{tmp}/vac_1_Cd_0/test_vac_1_Cd_0.yaml")
+
+        with tempfile.TemporaryDirectory() as tmp:  # VASP
+            shutil.copytree(f"{self.DATA_DIR}/example_results/v_Ti_0", f"{tmp}/v_Ti_0")
+            ref_energies = loadfn(parse_energies("v_Ti_0", tmp))
+            assert -0.4 in ref_energies["distortions"]
+            os.remove(f"{tmp}/v_Ti_0/v_Ti_0.yaml")
+            dist_dir = f"{tmp}/v_Ti_0/Bond_Distortion_-40.0%"
+            os.rename(f"{dist_dir}/OUTCAR", f"{dist_dir}/OUTCAR_custom")
+            assert loadfn(parse_energies("v_Ti_0", tmp, filename="OUTCAR_custom")) == ref_energies
+
+    def test_parse_energies_output_without_energy(self):
+        """
+        Test ``parse_energies`` when an output file has no energy yet (e.g. job
+        only just started), and that ``.castep_bin`` files are not parsed as
+        CASTEP output.
+        """
+        for code, subdir, output, new_output in [
+            ("cp2k", "cp2k", "relax.out", "relax.out"),
+            ("castep", "castep", "geom.castep", "geom.castep"),
+            ("castep", "castep", "geom.castep", "geom.castep_bin"),
+        ]:
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copytree(f"{self.DATA_DIR}/{subdir}/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")
+                with open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_30.0%/{output}") as f:
+                    lines = f.readlines()
+                os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%")
+                with open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%/{new_output}", "w") as f:
+                    # header only (before any energy line) for output file, all lines for castep_bin:
+                    f.writelines(lines if new_output.endswith("_bin") else lines[:100])
+
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    energies_file = parse_energies("vac_1_Cd_0", tmp, code=code)
+                assert loadfn(energies_file) == loadfn(f"{tmp}/vac_1_Cd_0/test_vac_1_Cd_0.yaml")
+                expected_warning = (
+                    "No output file in Bond_Distortion_-30.0% directory"
+                    if new_output.endswith("_bin")
+                    else f"No energy found in {tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%/{new_output}"
+                )
+                assert any(expected_warning in str(warning.message) for warning in w)
+
+    def test_parse_energies_paths(self):
+        """
+        Test ``parse_energies`` with a trailing slash in ``defect``, and with
+        ``path`` ending in a folder that contains the defect folder.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(f"{self.DATA_DIR}/quantum_espresso/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")
+            energies_file = parse_energies("vac_1_Cd_0/", tmp, code="espresso")  # e.g. snb-parse -d X/
+            assert energies_file == f"{tmp}/vac_1_Cd_0/vac_1_Cd_0.yaml"
+            assert loadfn(energies_file) == loadfn(f"{tmp}/vac_1_Cd_0/test_vac_1_Cd_0.yaml")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(
+                f"{self.DATA_DIR}/quantum_espresso/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0/vac_1_Cd_0"
+            )  # e.g. snb-parse run from within the inner folder
+            energies_file = parse_energies("vac_1_Cd_0", f"{tmp}/vac_1_Cd_0", code="espresso")
+            assert energies_file == f"{tmp}/vac_1_Cd_0/vac_1_Cd_0/vac_1_Cd_0.yaml"
+            assert loadfn(energies_file) == loadfn(f"{tmp}/vac_1_Cd_0/vac_1_Cd_0/test_vac_1_Cd_0.yaml")
