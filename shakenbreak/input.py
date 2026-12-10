@@ -70,16 +70,6 @@ def bold_print(string: str) -> None:
     print("\033[1m" + string + "\033[0m")
 
 
-def _create_folder(folder_name: str) -> None:
-    """Creates a folder at ``./folder_name`` if it doesn't already exist."""
-    path = os.getcwd()
-    if not os.path.isdir(f"{path}/{folder_name}"):
-        try:
-            os.makedirs(f"{path}/{folder_name}", exist_ok=True)
-        except OSError:
-            print(f"Creation of the directory {path} failed")
-
-
 def _write_distortion_metadata(
     new_metadata: dict,
     filename: str = "distortion_metadata.json",
@@ -448,7 +438,7 @@ def _create_vasp_input(
                 )
             defect_name = new_current_dir_name
 
-    _create_folder(os.path.join(output_path, defect_name))
+    os.makedirs(os.path.join(output_path, defect_name), exist_ok=True)
 
     potcar_settings = copy.deepcopy(default_potcar_dict)["POTCAR"]
     potcar_settings.update(user_potcar_settings or {})
@@ -2490,7 +2480,7 @@ class Distortions:
                 ):
                     sign = "+" if charge > 0 else ""
                     folder_path = f"{output_path}/{defect_name}_{sign}{charge}/{dist}"
-                    _create_folder(folder_path)
+                    os.makedirs(folder_path, exist_ok=True)
                     struct_folder_dict[folder_path] = (struct, charge) if include_charge_state else struct
 
         return struct_folder_dict
@@ -3168,7 +3158,7 @@ class Distortions:
         else:
             print(
                 "Defect charge states will be set to the range: 0 - {Defect oxidation state}, "
-                "with a `padding = {padding}` on either side of this range."
+                f"with a `padding = {padding}` on either side of this range."
             )
 
         for defect_structure in defects:

@@ -5,6 +5,7 @@ import locale
 import os
 import pathlib
 import shutil
+import tempfile
 import unittest
 import warnings
 from unittest.mock import patch
@@ -2973,6 +2974,21 @@ class InputTestCase(unittest.TestCase):
         self.assertFalse(os.path.exists("v_Te_Td_Cd2.83_+4"))
         self.tearDown()
 
+    def test_write_files_absolute_output_path(self):
+        """
+        Test writing files to an absolute ``output_path`` (including one which doesn't exist yet), which
+        previously created a stray folder tree in the current directory (and failed for non-VASP codes).
+        """
+        dist = input.Distortions({"vac_1_Cd": self.V_Cd_entries}, bond_distortions=[0.3], stdev=0)
+        cwd_contents = set(os.listdir())
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            for output_path in [tmp_dir, os.path.join(tmp_dir, "new_dir")]:
+                dist.write_espresso_files(output_path=output_path, write_structures_only=True)
+                assert os.path.exists(f"{output_path}/vac_1_Cd_0/Bond_Distortion_30.0%/espresso.pwi")
+            dist.write_vasp_files(output_path=os.path.join(tmp_dir, "vasp"))
+            assert os.path.exists(f"{tmp_dir}/vasp/vac_1_Cd_0/Bond_Distortion_30.0%/POSCAR")
+        assert set(os.listdir()) == cwd_contents
+
     def test_write_espresso_files(self):
         """Test method write_espresso_files"""
         oxidation_states = {"Cd": +2, "Te": -2}
@@ -3838,11 +3854,11 @@ class InputTestCase(unittest.TestCase):
                 bulk=self.cdte_doped_defect_dict["bulk"]["supercell"]["structure"],
             )
         print(mock_print.call_args_list)  # for debugging
-        # mock_print.assert_any_call(
-        #     "Defect charge states will be set to the range: 0 - {Defect "
-        #     "oxidation state}, with a `padding = 1` on either side of this "
-        #     "range."
-        # )
+        mock_print.assert_any_call(
+            "Defect charge states will be set to the range: 0 - {Defect "
+            "oxidation state}, with a `padding = 1` on either side of this "
+            "range."
+        )
         mock_print.assert_any_call(
             "Oxidation states were not explicitly set, thus have been guessed as "
             "{'Cd': 2, 'Te': -2}. If this is unreasonable you should manually set "
