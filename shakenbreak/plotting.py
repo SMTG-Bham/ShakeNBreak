@@ -25,49 +25,52 @@ MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _install_custom_font():
-    """Check if SnB custom font has been installed, and install it otherwise."""
+    """Check if SnB custom fonts have been installed, and install them otherwise."""
     # Find where matplotlib stores its True Type fonts
     mpl_data_dir = os.path.dirname(mpl.matplotlib_fname())
     mpl_fonts_dir = os.path.join(mpl_data_dir, "fonts", "ttf")
-    custom_fonts = [
-        font
-        for font in font_manager.findSystemFonts(fontpaths=mpl_fonts_dir, fontext="ttf")
-        if "montserrat" in font.lower()
+    fonts_dir = MODULE_DIR
+    session_fonts = {font.fname for font in font_manager.fontManager.ttflist}
+    ttf_fonts = [  # check per file, so newly-added font files (e.g. Bold) are also installed
+        file_name
+        for file_name in os.listdir(fonts_dir)
+        if ".ttf" in file_name
+        and not os.path.exists(os.path.join(mpl_fonts_dir, file_name))
+        and os.path.join(fonts_dir, file_name) not in session_fonts  # not already added in this session
     ]
-    if not custom_fonts:  # If custom hasn't been installed, install it
-        print("Trying to install ShakeNBreak custom font...")
+    if ttf_fonts:  # If custom fonts haven't been installed, install them
         try:
-            # Copy the font file to matplotlib's True Type font directory
-            fonts_dir = MODULE_DIR
-            ttf_fonts = [file_name for file_name in os.listdir(fonts_dir) if ".ttf" in file_name]
-            try:
-                for font in ttf_fonts:  # must be in ttf format for matplotlib
-                    old_path = os.path.join(fonts_dir, font)
-                    new_path = os.path.join(mpl_fonts_dir, font)
+            # Copy the font files to matplotlib's True Type font directory
+            copied_fonts = []
+            for font in ttf_fonts:  # must be in ttf format for matplotlib
+                old_path = os.path.join(fonts_dir, font)
+                new_path = os.path.join(mpl_fonts_dir, font)
+                with contextlib.suppress(Exception):  # e.g. read-only matplotlib install
                     shutil.copyfile(old_path, new_path)
+                    copied_fonts.append(font)
                     print("Copying " + old_path + " -> " + new_path)
-                if not ttf_fonts:
-                    print(f"No ttf fonts found in the {fonts_dir} directory.")
-            except Exception:
-                pass
 
-            # Try to delete matplotlib's fontList cache
-            mpl_cache_dir = mpl.get_cachedir()
-            mpl_cache_dir_ls = os.listdir(mpl_cache_dir)
-            for file_name in mpl_cache_dir_ls:
-                if "fontlist" in file_name.lower():
-                    fontList_path = os.path.join(mpl_cache_dir, file_name)
-                    if os.path.exists(fontList_path):
-                        os.remove(fontList_path)
-                        print("Deleted the matplotlib fontList cache.")
-            if not any("fontlist" in file_name.lower() for file_name in mpl_cache_dir_ls):
-                print("Couldn't find matplotlib cache, so will continue.")
-
-            # Add font to MAtplotlib Fontmanager
+            # Add fonts to Matplotlib FontManager for the current session
             for font in ttf_fonts:
-                font_manager._load_fontmanager(try_read_cache=False)
-                font_manager.fontManager.addfont(f"{fonts_dir}/{font}")
-                print(f"Adding {font} font to matplotlib fonts.")
+                font_manager.fontManager.addfont(os.path.join(fonts_dir, font))
+                if font in copied_fonts:
+                    print(f"Adding {font} font to matplotlib fonts.")
+
+            # Only rebuild matplotlib's fontList cache (slow) if fonts were newly copied, otherwise (e.g.
+            # read-only matplotlib install) fonts are just added to the current session's FontManager above
+            if copied_fonts:
+                # Try to delete matplotlib's fontList cache
+                mpl_cache_dir = mpl.get_cachedir()
+                mpl_cache_dir_ls = os.listdir(mpl_cache_dir)
+                for file_name in mpl_cache_dir_ls:
+                    if "fontlist" in file_name.lower():
+                        fontList_path = os.path.join(mpl_cache_dir, file_name)
+                        if os.path.exists(fontList_path):
+                            os.remove(fontList_path)
+                            print("Deleted the matplotlib fontList cache.")
+                if not any("fontlist" in file_name.lower() for file_name in mpl_cache_dir_ls):
+                    print("Couldn't find matplotlib cache, so will continue.")
+                font_manager._load_fontmanager(try_read_cache=False)  # rebuild cache with new fonts
 
         except Exception:
             warnings.warn(
