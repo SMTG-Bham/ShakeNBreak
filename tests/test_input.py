@@ -3550,6 +3550,42 @@ class InputTestCase(unittest.TestCase):
             [[57, "Se"], [62, "Se"]],
         )
 
+    def test_from_structures_distorted_atoms_input_indices(self):
+        """
+        Test that ``distorted_atoms`` for ``Distortions.from_structures()`` are indices in the input defect
+        structure, which can differ from the generated defect supercell (here the interstitial is appended
+        at the end of the input structure, but is at index 0 in the generated supercell).
+        """
+        te_nn_indices = [53, 61]  # 2 of the 4 Te NNs (2.71 Å) of the Cd_i (index 64) in Int_Cd_2_struc
+        for distorted_atoms in [te_nn_indices, {"Cd_i_C3v_Cd2.71": te_nn_indices}]:
+            dist = input.Distortions.from_structures(
+                [self.Int_Cd_2_struc],
+                bulk=self.CdTe_bulk_struc,
+                bond_distortions=[-0.3],
+                stdev=0,  # no rattling, so only the distorted NNs move
+                distorted_atoms=distorted_atoms,
+            )
+            structures = dist.apply_distortions(verbose=False)[0]["Cd_i_C3v_Cd2.71"]["charges"][0][
+                "structures"
+            ]  # 2 NNs distorted for Cd_i^0
+            unperturbed = structures["Unperturbed"]
+            distorted = structures["distortions"]["Bond_Distortion_-30.0%"]
+            moved = [i for i, site in enumerate(distorted) if site.distance(unperturbed[i]) > 1e-3]
+            assert len(moved) == 2
+            for i in moved:
+                assert any(
+                    np.allclose(unperturbed[i].frac_coords, self.Int_Cd_2_struc[j].frac_coords)
+                    for j in te_nn_indices
+                )
+
+        displaced_int_cd_struc = self.Int_Cd_2_struc.copy()
+        displaced_int_cd_struc.translate_sites([53], [0.1, 0, 0])  # 1.3 Å from the bulk site
+        with self.assertRaises(ValueError) as e:
+            input.Distortions.from_structures(
+                [displaced_int_cd_struc], bulk=self.CdTe_bulk_struc, distorted_atoms=te_nn_indices
+            )
+        assert "Could not match site" in str(e.exception)
+
     def test_local_rattle(
         self,
     ):
