@@ -178,7 +178,9 @@ def parse_energies(
             # and https://gitlab.mpcdf.mpg.de/nomad-lab/parser-castep/-/
             # blob/master/test/examples/TiO2-geom.castep
             converged = _match(castep_out, "Geometry optimization completed successfully.")
-            energy = _match(castep_out, r"Final Total Energy\s+([\d\-\.]+)")
+            # energy of last SCF, for any GEOM_METHOD; E-0.5TS if smearing (as VASP energy(sigma->0) & ASE)
+            energy = _match(castep_out, r"NB est\. 0K energy \(E-0\.5TS\)\s+=\s+([\d\-\.Ee+]+)")
+            energy = energy or _match(castep_out, r"Final energy(?:, E)?\s+=\s+([\d\-\.Ee+]+)")
             if energy:
                 energy = energy[0][0][0]  # Energy of first match in eV
             else:

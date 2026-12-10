@@ -236,6 +236,28 @@ class IoTestCase(unittest.TestCase):
                 )
                 assert any(expected_warning in str(warning.message) for warning in w)
 
+    def test_parse_castep_energies(self):
+        """
+        Test ``parse_energies`` with CASTEP DMD and BFGS (with smearing) outputs, and energies with
+        exponents.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(f"{self.DATA_DIR}/castep/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")  # DMD
+            os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%")  # BFGS, with smearing
+            shutil.copy(
+                f"{self.DATA_DIR}/castep/Si2-cellopt-aniso.castep",
+                f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%",
+            )
+            os.mkdir(f"{tmp}/vac_1_Cd_0/Rattled")
+            with open(f"{tmp}/vac_1_Cd_0/Rattled/geom.castep", "w") as f:
+                f.write("Final energy =  -2.29373775E+003     eV\n")
+            energies = loadfn(parse_energies("vac_1_Cd_0", tmp, code="castep"))
+
+        # last 'Final energy' (DMD, no smearing) and 'NB est. 0K energy' (BFGS, smearing), as with ASE:
+        assert energies == {
+            "distortions": {0.3: -2293.737752256, -0.3: -217.0053176696, "Rattled": -2293.73775}
+        }
+
     def test_parse_energies_paths(self):
         """
         Test ``parse_energies`` with a trailing slash in ``defect``, and with
