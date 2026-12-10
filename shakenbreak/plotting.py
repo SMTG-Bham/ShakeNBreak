@@ -1313,7 +1313,11 @@ def _plot_distortions(
         else:
             non_imported_sorted_indices = range(len(sorted_distortions))
 
-        if len(non_imported_sorted_indices) > 1 and not disp_dict:  # multiple points, plotting dataset
+        # plot if multiple points, or if the only point is a bond distortion (i.e. not Rattled/Dimer):
+        plot_dataset = len(non_imported_sorted_indices) > 1 or any(
+            not isinstance(key, str) for key in energies_dict["distortions"]
+        )
+        if plot_dataset and not disp_dict:
             (line,) = ax.plot(  # plot non-imported distortions
                 [sorted_distortions[i] for i in non_imported_sorted_indices],
                 [sorted_energies[i] for i in non_imported_sorted_indices],
@@ -1325,7 +1329,7 @@ def _plot_distortions(
                 linewidth=style_settings.get("linewidth"),
             )
 
-        elif len(non_imported_sorted_indices) > 1 and disp_dict:
+        elif plot_dataset and disp_dict:
             for with_disp in [True, False]:
                 indices_list = [
                     i
@@ -1344,16 +1348,15 @@ def _plot_distortions(
                         norm=norm if with_disp else None,
                         alpha=1,
                     )
-            if len(non_imported_sorted_indices) > 1:  # more than one point
-                (line,) = ax.plot(  # Plot line connecting points
-                    [sorted_distortions[i] for i in non_imported_sorted_indices],
-                    [sorted_energies[i] for i in non_imported_sorted_indices],
-                    ls="-",
-                    markersize=1,
-                    marker="o",
-                    color=line_color,
-                    label=legend_label,
-                )
+            (line,) = ax.plot(  # Plot line connecting points (also needed for legend entry if only one)
+                [sorted_distortions[i] for i in non_imported_sorted_indices],
+                [sorted_energies[i] for i in non_imported_sorted_indices],
+                ls="-",
+                markersize=1,
+                marker="o",
+                color=line_color,
+                label=legend_label,
+            )
 
     if imported_indices:
         num_other_charges = len(

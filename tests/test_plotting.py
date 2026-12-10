@@ -844,6 +844,25 @@ class PlottingDefectsTestCase(unittest.TestCase):
             defect_species="vac_1_Cd_0",
         )
 
+    def test_plot_single_bond_distortion(self):
+        """Test that a single (non-imported) bond distortion is plotted (was previously omitted)."""
+        for distortions, expected_lines in [
+            ({-0.4: -0.5}, [[(-0.4, -0.5)]]),
+            ({-0.4: -0.5, "-20.0%_from_+1": -0.6}, [[(-0.4, -0.5)]]),
+            ({"Rattled": -0.2, "-40.0%_from_+1": -0.6}, []),  # no line if only Rattled and imported
+        ]:
+            energies_dict = {"Unperturbed": 0.0, "distortions": distortions}
+            disp_dict = {"Unperturbed": 0.0, **{key: 0.1 * (i + 1) for i, key in enumerate(distortions)}}
+            for fig in [
+                plotting.plot_datasets(
+                    [deepcopy(energies_dict)], ["SnB"], defect_species="vac_1_Cd_0", save_plot=False
+                ),
+                plotting.plot_colorbar(deepcopy(energies_dict), disp_dict, defect_species="vac_1_Cd_0"),
+            ]:
+                lines = [list(zip(*line.get_data(), strict=True)) for line in fig.axes[0].get_lines()]
+                self.assertEqual(lines, expected_lines)
+                plt.close(fig)
+
     def test_plot_datasets_value_error(self):
         """Test plot_datasets() function when user provides non-matching `datasets` and
         `dataset_labels`"""
