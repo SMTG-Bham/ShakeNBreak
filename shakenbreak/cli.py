@@ -565,16 +565,14 @@ def generate_all(
         charges = None
         if isinstance(defect_settings, dict) and defect_name in defect_settings:
             charges = defect_settings.get(defect_name).get("charges", None)
-            if charges is None:
-                charges = [
-                    defect_settings.get(defect_name).get("charge", None),
-                ]
+            if charges is None and defect_settings.get(defect_name).get("charge") is not None:
+                charges = [defect_settings.get(defect_name).get("charge")]
         return charges  # determing using padding if not set in config file
 
     def parse_defect_position(defect_name, defect_settings):
         if defect_settings and defect_name in defect_settings:
             defect_index = defect_settings.get(defect_name).get("defect_index")
-            if defect_index:
+            if defect_index is not None:
                 return int(defect_index), None
             defect_coords = defect_settings.get(defect_name).get("defect_coords")
             return None, defect_coords

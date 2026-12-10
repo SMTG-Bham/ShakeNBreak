@@ -798,9 +798,9 @@ def identify_defect(
     bulk_site_index = None
     defect_site_index = None
 
-    if defect_type == "vacancy" and defect_index:  # defect_index should correspond to bulk struct
+    if defect_type == "vacancy" and defect_index is not None:  # defect_index should correspond to bulk
         bulk_site_index = defect_index
-    elif defect_index:  # defect_index should correspond to defect struct
+    elif defect_index is not None:  # defect_index should correspond to defect struct
         if defect_type == "interstitial":
             defect_site_index = defect_index
         if defect_type == "substitution":  # also want bulk site index for substitutions,
@@ -952,7 +952,7 @@ def identify_defect(
             auto_matching_bulk_site_index,
             auto_matching_defect_site_index,
             _unrelaxed_defect_structure,
-        ) = get_defect_type_site_idxs_and_unrelaxed_structure(bulk_structure, defect_structure)
+        ) = get_defect_type_site_idxs_and_unrelaxed_structure(bulk_struct, defect_struct)
 
     except Exception as exc:
         # failed auto-site matching, rely on user input or raise error if no user input
@@ -981,6 +981,8 @@ def identify_defect(
     if defect_type == "vacancy":
         defect_site = bulk_struct[bulk_site_index]
     elif defect_type == "substitution":
+        if bulk_site_index is None:  # not found near user-specified (displaced) site, use auto-matching
+            bulk_site_index = auto_matching_bulk_site_index
         defect_site_in_bulk = bulk_struct[bulk_site_index]
         defect_site = PeriodicSite(
             defect_struct[defect_site_index].specie,
@@ -1012,7 +1014,7 @@ def identify_defect(
                     f" {site._frac_coords[1]:.3f}, {site._frac_coords[2]:.3f}]"
                 )
 
-            if defect_coords is not None:
+            if defect_index is None:
                 warnings.warn(
                     f"Note that specified coordinates {defect_coords} for (auto-determined)"
                     f" {defect_type} defect gave a match to defect site:"
@@ -1030,6 +1032,7 @@ def identify_defect(
                 )
 
     if _bulk_oxi_states:
+        bulk_structure = bulk_structure.copy()  # don't modify input structure
         bulk_structure.add_oxidation_state_by_element(_bulk_oxi_states)
 
     for_monty_defect = {
@@ -1037,7 +1040,9 @@ def identify_defect(
         "@class": defect_type.capitalize(),
         "structure": bulk_structure,
         "site": defect_site,
-        "oxi_state": oxi_state if _bulk_oxi_states else "Undetermined",
+        "oxi_state": (  # None -> doped guesses from bulk oxi states
+            "Undetermined" if oxi_state is None and not _bulk_oxi_states else oxi_state
+        ),
     }
     return MontyDecoder().process_decoded(for_monty_defect)
 

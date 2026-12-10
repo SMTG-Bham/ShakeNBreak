@@ -18,7 +18,7 @@ from doped.vasp import DefectRelaxSet, _test_potcar_functional_choice
 from monty.serialization import dumpfn, loadfn
 from pymatgen.analysis.defects.generators import VacancyGenerator
 from pymatgen.analysis.defects.thermo import DefectEntry
-from pymatgen.core.periodic_table import DummySpecies
+from pymatgen.core.periodic_table import DummySpecies, Species
 from pymatgen.core.structure import Composition, PeriodicSite, Structure
 from pymatgen.entries.computed_entries import ComputedStructureEntry
 from pymatgen.io.ase import AseAtomsAdaptor
@@ -2417,6 +2417,85 @@ class InputTestCase(unittest.TestCase):
             dist = input.Distortions([defect_entry], bond_distortions=[-0.4], stdev=0)
             true_frac_coords = {next(iter(dist.defects_dict)): defect.site.frac_coords}
             self._check_distortions_centred_on_defect(dist, true_frac_coords)
+
+    def test_identify_defect_user_specified_site(self):
+        """
+        Test ``identify_defect`` with a user-specified ``defect_index`` of 0 (previously ignored), and with
+        ``defect_index`` / ``defect_coords`` for a substituent displaced from its bulk site (e.g. in a
+        relaxed or rattled structure; previously crashed).
+        """
+        v_cd = self.CdTe_bulk_struc.copy()
+        v_cd.remove_sites([5])  # auto site-matching gives site 5, so site 0 must come from defect_index
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            defect = input.identify_defect(v_cd, self.CdTe_bulk_struc, defect_index=0)
+        assert np.allclose(defect.site.frac_coords, self.CdTe_bulk_struc[0].frac_coords)
+        assert any("specified defect index 0" in str(i.message) for i in w)
+
+        zn_cd = self.CdTe_bulk_struc.copy()
+        zn_cd.replace(1, "Zn")
+        zn_cd.translate_sites([1], [0.01, 0, 0])  # ~0.07 Å from the Cd site
+        for kwargs in [{"defect_index": 1}, {"defect_coords": zn_cd[1].frac_coords}]:
+            defect = input.identify_defect(zn_cd, self.CdTe_bulk_struc, **kwargs)
+            assert defect.name == "Zn_Cd"
+            assert np.allclose(defect.site.frac_coords, self.CdTe_bulk_struc[1].frac_coords)
+
+    def test_identify_defect_both_coords_and_index(self):
+        """
+        Test ``identify_defect`` with both ``defect_coords`` and ``defect_index`` (differing from the
+        auto-matched site), which previously crashed.
+        """
+        v_cd = self.CdTe_bulk_struc.copy()
+        v_cd.remove_sites([5])
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            defect = input.identify_defect(
+                v_cd, self.CdTe_bulk_struc, defect_coords=[0, 0, 0], defect_index=1
+            )
+        assert np.allclose(defect.site.frac_coords, self.CdTe_bulk_struc[1].frac_coords)  # index used
+        assert any("Both defect_coords and defect_index were provided" in str(i.message) for i in w)
+        assert any("specified defect index 1" in str(i.message) for i in w)
+
+    def test_identify_defect_user_oxi_state(self):
+        """Test that a user-specified ``oxi_state`` is used for the ``identify_defect`` ``Defect``."""
+        defect = input.identify_defect(self.V_Cd_struc, self.CdTe_bulk_struc, oxi_state=-1)
+        assert defect.oxi_state == -1  # previously replaced by "Undetermined"
+        assert defect.get_charge_states(padding=0) == [-1, 0]
+
+    def test_identify_defect_input_bulk_not_modified(self):
+        """Test that ``identify_defect`` doesn't add oxidation states to the input bulk structure."""
+        bulk = self.CdTe_bulk_struc.copy()
+        assert input.identify_defect(self.V_Cd_struc, bulk).oxi_state == -2
+        assert {site.species_string for site in bulk} == {"Cd", "Te"}
+
+    def test_identify_defect_decorated_structures(self):
+        """
+        Test auto site-matching in ``identify_defect`` for bulk and/or defect structures decorated with
+        fractional oxidation states (e.g. Fe2.67+ in Fe3O4) or spin (e.g. 'Cd2+,spin=0'), which previously
+        failed.
+        """
+        fe3o4 = self.Fe3O4_defect_entry.structure.copy()  # undecorated
+        v_fe = fe3o4.copy()
+        v_fe.remove_sites([0])
+        decorated_fe3o4, decorated_v_fe = fe3o4.copy(), v_fe.copy()
+        decorated_fe3o4.add_oxidation_state_by_guess()  # Fe2.67+
+        decorated_v_fe.add_oxidation_state_by_guess()
+
+        spin_bulk, spin_v_cd = self.CdTe_bulk_struc.copy(), self.V_Cd_struc.copy()
+        for struct in [spin_bulk, spin_v_cd]:
+            struct.replace_species({"Cd": Species("Cd", 2, spin=0), "Te": Species("Te", -2)})
+
+        for defect_struct, bulk_struct, name, frac_coords in [
+            (v_fe, decorated_fe3o4, "v_Fe", fe3o4[0].frac_coords),
+            (decorated_v_fe, fe3o4, "v_Fe", fe3o4[0].frac_coords),
+            (self.V_Cd_struc, spin_bulk, "v_Cd", [0, 0, 0]),
+            (spin_v_cd, self.CdTe_bulk_struc, "v_Cd", [0, 0, 0]),
+        ]:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                defect = input.identify_defect(defect_struct, bulk_struct)
+            assert defect.name == name
+            assert np.allclose(defect.site.frac_coords, frac_coords)
 
     def _check_agsbte2_files(self, folder_name, mock_print, w, charge_state=-2):
         # check if expected folders were created:

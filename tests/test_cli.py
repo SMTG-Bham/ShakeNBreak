@@ -1838,6 +1838,44 @@ POTCAR:
         self.assertFalse(os.path.exists(f"{defect_name}_+5"))
         self.assertFalse(os.path.exists(f"{defect_name}_-7"))
 
+    def test_snb_generate_all_defect_position_without_charges(self):
+        """
+        Test ``generate_all`` with ``defect_index`` (including 0, previously ignored) or ``defect_coords``
+        set for a defect in the config file, without ``charges`` (previously crashed) or with
+        ``charge: 0``.
+        """
+        os.chdir(os.path.dirname(__file__))  # where tearDown() cleans up
+        v_cd = self.CdTe_bulk_struc.copy()
+        v_cd.remove_sites([5])  # auto site-matching gives site 5, so site 0 must come from the config
+        for position, charge, site in [
+            ("defect_index: 0", "", "[0.000, 0.000, 0.000]"),
+            ("defect_coords: [0.5, 0.0, 0.5]", "", "[0.500, 0.000, 0.500]"),
+            ("defect_index: 0", "charge: 0", "[0.000, 0.000, 0.000]"),
+        ]:
+            os.mkdir("pesky_defects")
+            v_cd.to(filename="pesky_defects/v_Cd_POSCAR", fmt="poscar")
+            with open("test_config.yml", "w") as fp:
+                fp.write(f"defects:\n  v_Cd:\n    {position}\n    {charge}\nbond_distortions: [0.3,]\n")
+            result = self._run_cli(
+                [
+                    "generate_all",
+                    "-d",
+                    "pesky_defects/",
+                    "-b",
+                    f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR",
+                    "--config",
+                    "test_config.yml",
+                ],
+            )[0]
+            self.assertEqual(result.exit_code, 0)
+            self.assertIn(f"with site Cd at {site}", result.output)  # user-specified site used
+            charge_states = [0] if charge else range(-3, 2)  # default charge states if not set
+            self.assertEqual(
+                sorted(i for i in os.listdir() if i.startswith("v_Cd_Td_Te2.83_")),
+                sorted(f"v_Cd_Td_Te2.83_{'+' if q > 0 else ''}{q}" for q in charge_states),
+            )
+            self.tearDown()
+
     def test_run(self):
         """Test snb-run function"""
         os.chdir(self.VASP_TIO2_DATA_DIR)
