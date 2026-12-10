@@ -938,6 +938,39 @@ class InputTestCase(unittest.TestCase):
         # Check Dimer distortion only added to vacancies by default
         self.assertNotIn("Dimer", Int_Cd_2_distorted_dict["distortions"].keys())
 
+    def test_apply_snb_distortions_default_seed_per_distortion(self):
+        """
+        Test that by default each bond distortion is rattled with its own seed
+        (``int(distortion_factor * 100)``), and that a user-specified ``seed``
+        (even 0) is used for all distortions.
+        """
+        bond_distortions = [-0.6, -0.3, 0.0, 0.3]
+        with patch.object(
+            input, "distort_and_rattle_defect_entry", wraps=input.distort_and_rattle_defect_entry
+        ) as mock_distort_and_rattle:
+            V_Cd_distorted_dict = input.apply_snb_distortions(
+                self.V_Cd_entry, num_nearest_neighbours=2, bond_distortions=[*bond_distortions, "Dimer"]
+            )
+        seeds = [call.kwargs["seed"] for call in mock_distort_and_rattle.call_args_list]
+        assert seeds == [40, 70, 100, 130, 0]
+
+        # rattle displacements should differ between distortions, not just the distorted neighbours:
+        minus_60_struc = V_Cd_distorted_dict["distortions"]["Bond_Distortion_-60.0%"]
+        for dist in ["-30.0%", "0.0%"]:
+            frac_diffs = V_Cd_distorted_dict["distortions"][f"Bond_Distortion_{dist}"].frac_coords
+            frac_diffs = frac_diffs - minus_60_struc.frac_coords
+            frac_diffs -= np.round(frac_diffs)
+            cart_diffs = minus_60_struc.lattice.get_cartesian_coords(frac_diffs)
+            assert np.sum(np.linalg.norm(cart_diffs, axis=1) > 1e-4) > 2  # > num_nearest_neighbours
+
+        with patch.object(
+            input, "distort_and_rattle_defect_entry", wraps=input.distort_and_rattle_defect_entry
+        ) as mock_distort_and_rattle:
+            input.apply_snb_distortions(
+                self.V_Cd_entry, num_nearest_neighbours=2, bond_distortions=bond_distortions, seed=0
+            )
+        assert {call.kwargs["seed"] for call in mock_distort_and_rattle.call_args_list} == {0}
+
     @patch("builtins.print")
     def test_apply_snb_distortions_kwargs(self, mock_print):
         """Test distort_and_rattle_defect_entry function with all possible kwargs"""

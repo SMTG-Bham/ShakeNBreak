@@ -1447,8 +1447,8 @@ def apply_snb_distortions(
             - seed (:obj:`int`):
                 Seed from which rattle random displacements are generated. Default
                 is to set ``seed = int(distortion_factor*100)`` (i.e. +40% distortion ->
-                distortion_factor = 1.4 -> seed = 140, Rattled ->
-                distortion_factor = 1 (no bond distortion) -> seed = 100)
+                distortion_factor = 1.4 -> seed = 140), and ``seed = 0`` for ``Rattled``
+                and ``Dimer``.
 
     Returns:
         :obj:`dict`:
@@ -1480,10 +1480,11 @@ def apply_snb_distortions(
         if verbose:
             print(f"--Distortion {formatted_distortion}")
 
-        if not seed:  # by default, set seed equal to distortion factor * 100 (e.g. 0.5 -> 50)
+        rattle_seed = seed  # separate variable, so default is set per distortion (not reused)
+        if rattle_seed is None:  # default: seed = distortion factor * 100 (e.g. 0.5 -> 50)
             # to avoid cases where a particular supercell rattle gets stuck in a local minimum
             # if distortion_factor is a string, should be Dimer distortion, so use seed=0 (same as Rattled)
-            seed = 0 if isinstance(distortion_factor, str) else int(distortion_factor * 100)
+            rattle_seed = 0 if isinstance(distortion_factor, str) else int(distortion_factor * 100)
 
         bond_distorted_defect = distort_and_rattle_defect_entry(
             defect_entry=defect_entry,
@@ -1495,7 +1496,7 @@ def apply_snb_distortions(
             distorted_element=distorted_element,
             distorted_atoms=distorted_atoms,
             verbose=verbose,
-            seed=seed,
+            seed=rattle_seed,
             oxidation_states=oxidation_states,
             dimer_bond_length=dimer_bond_length,
             **mc_rattle_kwargs,
@@ -1674,9 +1675,9 @@ class Distortions:
                     (Default: None)
                 - seed (:obj:`int`):
                     Seed from which rattle random displacements are generated. Default
-                    is to set ``seed = int(distortion_factor*100``) (i.e. +40% distortion ->
-                    distortion_factor = 1.4 -> seed = 140, Rattled ->
-                    distortion_factor = 1 (no bond distortion) -> seed = 100)
+                    is to set ``seed = int(distortion_factor*100)`` (i.e. +40% distortion ->
+                    distortion_factor = 1.4 -> seed = 140), and ``seed = 0`` for ``Rattled``
+                    and ``Dimer``.
 
         """
         self.oxidation_states = oxidation_states
@@ -3107,9 +3108,9 @@ class Distortions:
                     (Default: None)
                 - seed (:obj:`int`):
                     Seed from which rattle random displacements are generated. Default
-                    is to set seed = int(distortion_factor*100) (i.e. +40% distortion ->
-                    distortion_factor = 1.4 -> seed = 140, Rattled ->
-                    distortion_factor = 1 (no bond distortion) -> seed = 100)
+                    is to set ``seed = int(distortion_factor*100)`` (i.e. +40% distortion ->
+                    distortion_factor = 1.4 -> seed = 140), and ``seed = 0`` for ``Rattled``
+                    and ``Dimer``.
 
         """
         # Transform structure to defect object
