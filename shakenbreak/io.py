@@ -522,8 +522,11 @@ def _read_input_file_lines(path: str) -> list:
     try:
         with open(path, encoding="utf-8-sig") as f:
             return f.readlines()
-    except UnicodeDecodeError:
-        with open(path, encoding=locale.getpreferredencoding(False)) as f:
+    except UnicodeDecodeError:  # getencoding (Python >= 3.11) also gives the locale encoding in UTF-8 mode
+        encoding = (
+            locale.getencoding() if hasattr(locale, "getencoding") else locale.getpreferredencoding(False)
+        )
+        with open(path, encoding=encoding) as f:
             return f.readlines()
 
 

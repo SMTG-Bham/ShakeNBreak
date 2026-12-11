@@ -180,7 +180,10 @@ class IoTestCase(unittest.TestCase):
 
                 with open(f"{tmp}/latin1.in", "w", encoding="latin-1") as f:  # e.g. Windows-written file
                     f.write(f"# Bond lengths in \u00c5\n{contents}")
-                with patch("locale.getpreferredencoding", return_value="latin-1"):
+                with (  # locale encoding, also in UTF-8 mode (PYTHONUTF8=1; default from Python 3.15)
+                    patch("locale.getencoding", return_value="latin-1", create=True),  # Python >= 3.11
+                    patch("locale.getpreferredencoding", return_value="utf-8"),  # UTF-8 mode
+                ):
                     self.assertEqual(parse_func(f"{tmp}/latin1.in"), parse_func(path))
 
     def test_parse_energies_output_filename(self):

@@ -41,7 +41,7 @@ from tqdm import tqdm
 
 from shakenbreak.analysis import _get_distortion_filename
 from shakenbreak.distortions import _get_stdev_and_d_min, distort_and_rattle
-from shakenbreak.io import parse_fhi_aims_input, parse_qe_input
+from shakenbreak.io import _read_input_file_lines, parse_fhi_aims_input, parse_qe_input
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 default_potcar_dict = loadfn(f"{MODULE_DIR}/SnB_input_files/default_POTCARs.yaml")
@@ -2887,15 +2887,9 @@ class Distortions:
                 try:
                     calc = Castep(directory=f"{folder_path}")
                     calc.set_kpts({"size": (1, 1, 1), "gamma": True})
-                    try:  # read as UTF-8 (ignoring any byte-order mark), else with the locale encoding
-                        with open(input_file, encoding="utf-8-sig") as f:
-                            param_text = f.read()
-                    except UnicodeDecodeError:  # e.g. non-ASCII .param file written by ASE on Windows
-                        with open(input_file) as f:
-                            param_text = f.read()
                     # read_param rather than merge_param, to ignore `# ASE_INTERFACE` options (e.g. a stale
                     # `_directory` in a .param file previously written by ASE/ShakeNBreak):
-                    read_param(fd=StringIO(param_text), calc=calc)
+                    read_param(fd=StringIO("".join(_read_input_file_lines(input_file))), calc=calc)
                     calc.param.charge = charge  # Defect charge state
                     calc.set_atoms(atoms)
                     calc.initialize()  # this writes the .param file

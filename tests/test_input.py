@@ -3321,7 +3321,8 @@ class InputTestCase(unittest.TestCase):
         """
         Test using a ``castep.param`` previously written by ``ASE``/``ShakeNBreak`` (with a stale
         ``# ASE_INTERFACE _directory`` line) as ``input_file``, with and without a byte-order mark, which
-        previously redirected the generated files to the stale directory (or failed to write them).
+        previously redirected the generated files to the stale directory (or failed to write them), and
+        in a non-UTF-8 locale encoding.
         """
         dist = input.Distortions({"vac_1_Cd": self.V_Cd_entries}, bond_distortions=[0.3], stdev=0)
         old_param = os.path.join(self.CASTEP_DATA_DIR, "vac_1_Cd_0/Bond_Distortion_30.0%/castep.param")
@@ -3333,9 +3334,16 @@ class InputTestCase(unittest.TestCase):
             bom_param = os.path.join(tmp_dir, "bom_castep.param")
             with open(bom_param, "w", encoding="utf-8-sig") as f:
                 f.writelines(old_param_lines)
-            for i, input_file in enumerate([old_param, bom_param]):
+            latin1_param = os.path.join(tmp_dir, "latin1_castep.param")
+            with open(latin1_param, "w", encoding="latin-1") as f:  # e.g. Windows-written file
+                f.writelines(["# Bond lengths in \u00c5\n", *old_param_lines])
+            for i, input_file in enumerate([old_param, bom_param, latin1_param]):
                 output_path = os.path.join(tmp_dir, f"run_{i}")
-                with warnings.catch_warnings(record=True) as w:
+                with (  # locale encoding, also in UTF-8 mode (PYTHONUTF8=1; default from Python 3.15)
+                    warnings.catch_warnings(record=True) as w,
+                    patch("locale.getencoding", return_value="latin-1", create=True),  # Python >= 3.11
+                    patch("locale.getpreferredencoding", return_value="utf-8"),  # UTF-8 mode
+                ):
                     warnings.simplefilter("always")
                     dist.write_castep_files(input_file=input_file, output_path=output_path)
                 assert not any("Problem setting up" in str(warning.message) for warning in w)
@@ -3350,7 +3358,13 @@ class InputTestCase(unittest.TestCase):
                     for lines in [generated_param_lines, old_param_lines]
                 )
                 assert generated_params == old_params
-            assert set(os.listdir(tmp_dir)) == {"bom_castep.param", "run_0", "run_1"}
+            assert set(os.listdir(tmp_dir)) == {
+                "bom_castep.param",
+                "latin1_castep.param",
+                "run_0",
+                "run_1",
+                "run_2",
+            }
         assert set(os.listdir()) == cwd_contents
 
     def test_write_fhi_aims_files(self):
