@@ -486,7 +486,7 @@ def apply_dimer_distortion(
             f"""\tDefect Site Index / Frac Coords: {site_index_or_frac_coords}
             Dimer Distorted Neighbours: {distorted_atoms}
             Original Distance: {original_distance}
-            Distorted Neighbour Distances: {dimer_bond_length:.2f} \u00c5"""
+            Distorted Neighbour Distances: {dimer_bond_length:.2f} Angstrom"""
         )
     return bond_distorted_defect
 

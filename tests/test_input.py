@@ -1683,7 +1683,7 @@ class InputTestCase(unittest.TestCase):
             "'-0.25', '-0.2', '-0.15', '-0.1', '-0.05', '0.0', '0.05', "
             "'0.1', '0.15', '0.2', '0.25', '0.3', '0.35', '0.4', '0.45', "
             "'0.5', '0.55', '0.6'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: vac_1_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2051,7 +2051,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.5', '-0.25', '0.0', '0.25', '0.5', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         mock_Int_Cd_2_print.assert_any_call("\033[1m" + "\nDefect: Int_Cd_2" + "\033[0m")
         mock_Int_Cd_2_print.assert_any_call(
@@ -2199,7 +2199,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['Dimer'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         V_Cd_dimer_POSCAR = Structure.from_file("v_Cd_Td_Te2.83_0/Dimer/POSCAR")
         # to update dimer structure (last change was switch to ``get_dimer_bond_length`` default):
@@ -2273,7 +2273,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
             "'0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2523,7 +2523,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
             "'0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.29 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.29 Angstrom \n",
         )
         defect_wout_charge = folder_name.rsplit("_", 1)[0]
         mock_print.assert_any_call("\033[1m" + f"\nDefect: {defect_wout_charge}" + "\033[0m")  # bold print
@@ -2773,7 +2773,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: vac_1_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2871,7 +2871,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', "
             "'0.5', '0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.28 \u00c5 \n",  # default stdev
+            "Then, will rattle with a std dev of 0.28 Angstrom \n",  # default stdev
         )
         mock_print.assert_any_call(
             "\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m"  # generates full defect names now
@@ -2970,7 +2970,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.25 Angstrom \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -3467,7 +3467,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.6'].",
-            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.28 Angstrom \n",
         )
 
         # check files are not written if `apply_distortions()` method is used
@@ -3787,7 +3787,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.28 Angstrom \n",
         )
         # Check structure
         defects_dict["vac_1_Cd"]["charges"][0]["structures"]["distortions"][
@@ -3830,7 +3830,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
+            "Then, will rattle with a std dev of 0.28 Angstrom \n",
         )
         gen_struct = defects_dict["Int_Cd_2"]["charges"][2]["structures"]["distortions"]["Rattled"]
         gen_struct.remove_oxidation_states()
@@ -3928,7 +3928,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', "
             "'0.5', '0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.28 \u00c5 \n",  # default stdev
+            "Then, will rattle with a std dev of 0.28 Angstrom \n",  # default stdev
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m")  # bold print
         mock_print.assert_any_call(
