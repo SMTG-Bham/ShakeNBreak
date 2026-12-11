@@ -215,7 +215,7 @@ class InputTestCase(unittest.TestCase):
         # get example INCAR:
         cls.V_Cd_INCAR_file = os.path.join(cls.VASP_CDTE_DATA_DIR, "vac_1_Cd_0/default_INCAR")
         cls.V_Cd_INCAR = Incar.from_file(cls.V_Cd_INCAR_file)
-        assert cls.V_Cd_INCAR["ROPT"] == [1e-3] * 2  # "1e-3 1e-3" mis-parsed by some pymatgen versions
+        assert cls.V_Cd_INCAR["ROPT"] in ([1e-3] * 2, "0.001 0.001")  # str with older pymatgen versions
 
         # Setup distortion parameters
         cls.V_Cd_distortion_parameters = {
@@ -1141,7 +1141,8 @@ class InputTestCase(unittest.TestCase):
         # is written for neutral defects even without POTCARs:
         with open("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR") as f:
             assert "ROPT = 0.001 0.001\n" in f.read()
-        assert Incar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")["ROPT"] == [1e-3] * 2
+        ropt = Incar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")["ROPT"]
+        assert ropt in ([1e-3] * 2, "0.001 0.001")  # str with older pymatgen versions
 
         if _potcars_available():
             generated_INCAR = Incar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")
