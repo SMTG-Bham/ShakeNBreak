@@ -1,3 +1,4 @@
+import gzip
 import os
 import shutil
 import tempfile
@@ -238,24 +239,52 @@ class IoTestCase(unittest.TestCase):
 
     def test_parse_castep_energies(self):
         """
-        Test ``parse_energies`` with CASTEP DMD and BFGS (with smearing) outputs, and energies with
-        exponents.
+        Test ``parse_energies`` with CASTEP DMD and BFGS (with smearing) outputs, energies with exponents,
+        SEDC (dispersion-corrected) outputs, appended runs and compressed outputs.
         """
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(f"{self.DATA_DIR}/castep/vac_1_Cd_0", f"{tmp}/vac_1_Cd_0")  # DMD
-            os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%")  # BFGS, with smearing
-            shutil.copy(
-                f"{self.DATA_DIR}/castep/Si2-cellopt-aniso.castep",
-                f"{tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%",
-            )
-            os.mkdir(f"{tmp}/vac_1_Cd_0/Rattled")
-            with open(f"{tmp}/vac_1_Cd_0/Rattled/geom.castep", "w") as f:
-                f.write("Final energy =  -2.29373775E+003     eV\n")
+            with open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_30.0%/geom.castep") as f:
+                dmd_castep = f.read()
+            with open(f"{self.DATA_DIR}/castep/Si2-cellopt-aniso.castep") as f:
+                bfgs_castep = f.read()  # BFGS, with smearing
+            for path, castep_output in {
+                "Bond_Distortion_-30.0%/Si2-cellopt-aniso.castep": bfgs_castep,
+                "Rattled/geom.castep": "Final energy =  -2.29373775E+003     eV\n",
+                "Bond_Distortion_-10.0%/geom.castep": bfgs_castep + dmd_castep,  # appended re-run
+                "Bond_Distortion_-20.0%/geom.castep": (  # SEDC, no smearing
+                    "Final energy =  -340.9491006696     eV\n"
+                    "Dispersion corrected final energy* =  -341.5163888035     eV\n"
+                ),
+                "Bond_Distortion_20.0%/geom.castep": (  # SEDC, with smearing
+                    "Final energy, E             =  -340.9490879813     eV\n"
+                    "Final free energy (E-TS)    =  -340.9490902954     eV\n"
+                    "NB est. 0K energy (E-0.5TS)      =  -340.9490891384     eV\n"
+                    "Dispersion corrected final energy*, Ecor          =  -341.5163768370     eV\n"
+                    "Dispersion corrected final free energy* (Ecor-TS) =  -341.5163791511     eV\n"
+                    "NB dispersion corrected est. 0K energy* (Ecor-0.5TS) =  -341.5163779940     eV\n"
+                ),
+            }.items():
+                os.mkdir(f"{tmp}/vac_1_Cd_0/{os.path.dirname(path)}")
+                with open(f"{tmp}/vac_1_Cd_0/{path}", "w") as f:
+                    f.write(castep_output)
+            os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_10.0%")
+            with gzip.open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_10.0%/geom.castep.gz", "wt") as f:
+                f.write(bfgs_castep)
             energies = loadfn(parse_energies("vac_1_Cd_0", tmp, code="castep"))
 
-        # last 'Final energy' (DMD, no smearing) and 'NB est. 0K energy' (BFGS, smearing), as with ASE:
+        # energy of the last SCF: 'Final energy' (DMD, no smearing), 'NB est. 0K energy' (BFGS, smearing),
+        # dispersion-corrected if SEDC, and from the latest run for appended runs:
         assert energies == {
-            "distortions": {0.3: -2293.737752256, -0.3: -217.0053176696, "Rattled": -2293.73775}
+            "distortions": {
+                0.3: -2293.737752256,
+                -0.3: -217.0053176696,
+                "Rattled": -2293.73775,
+                -0.1: -2293.737752256,
+                -0.2: -341.5163888035,
+                0.2: -341.516377994,
+                0.1: -217.0053176696,
+            }
         }
 
     def test_parse_energies_paths(self):

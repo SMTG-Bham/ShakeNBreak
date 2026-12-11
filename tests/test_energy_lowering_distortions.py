@@ -1200,7 +1200,10 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
                 write_gs(all=False, output_path=f"{tmp}/v_Ti_1")
                 write_gs(output_path=tmp)  # all=True
             messages = [str(warning.message) for warning in w]
-            assert any("could not be parsed for v_X_0" in message for message in messages)
+            assert (
+                f"Energies could not be parsed for v_X_0 in {tmp}/v_X_0, skipping this defect species"
+                in messages
+            )
             assert sum("No energies could be parsed for v_Ti_1" in message for message in messages) == 2
             assert not os.path.exists(f"{tmp}/v_Ti_1/groundstate_POSCAR")
             with open(f"{tmp}/v_Ti_0/groundstate_POSCAR") as f:

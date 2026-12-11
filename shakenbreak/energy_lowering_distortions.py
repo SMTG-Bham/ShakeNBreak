@@ -1251,8 +1251,8 @@ def write_groundstate_structure(
 
         if energies_file is None:
             warnings.warn(
-                f"Energies file {energies_file} could not be parsed for {defect_species}, skipping this "
-                f"defect species"
+                f"Energies could not be parsed for {defect_species} in {output_path}/{defect_species}, "
+                f"skipping this defect species"
             )
             return
         defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed

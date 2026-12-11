@@ -166,7 +166,9 @@ def parse_energies(
     def parse_castep_energy(defect_dir, dist, energy, castep_out):
         """Parse CASTEP energy from .castep file."""
         converged = False
-        output_files = [file for file in os.listdir(f"{defect_dir}/{dist}") if file.endswith(".castep")]
+        output_files = [
+            file for file in os.listdir(f"{defect_dir}/{dist}") if file.endswith((".castep", ".castep.gz"))
+        ]
         if output_files and os.path.exists(f"{defect_dir}/{dist}/{output_files[0]}"):
             castep_out = f"{defect_dir}/{dist}/{output_files[0]}"
         elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
@@ -178,9 +180,14 @@ def parse_energies(
             # and https://gitlab.mpcdf.mpg.de/nomad-lab/parser-castep/-/
             # blob/master/test/examples/TiO2-geom.castep
             converged = _match(castep_out, "Geometry optimization completed successfully.")
-            # energy of last SCF, for any GEOM_METHOD; E-0.5TS if smearing (as VASP energy(sigma->0) & ASE)
-            energy = _match(castep_out, r"NB est\. 0K energy \(E-0\.5TS\)\s+=\s+([\d\-\.Ee+]+)")
-            energy = energy or _match(castep_out, r"Final energy(?:, E)?\s+=\s+([\d\-\.Ee+]+)")
+            # energy of the last SCF (last match in file), for any GEOM_METHOD: E-0.5TS if smearing (as
+            # VASP energy(sigma->0)), and dispersion-corrected if SEDC:
+            energy = _match(
+                castep_out,
+                r"(?:Final energy(?:, E)?|NB est\. 0K energy \(E-0\.5TS\)|Dispersion corrected final "
+                r"energy\*(?:, Ecor)?|NB dispersion corrected est\. 0K energy\* \(Ecor-0\.5TS\))"
+                r"\s+=\s+([\d\-\.Ee+]+)",
+            )
             if energy:
                 energy = energy[0][0][0]  # Energy of first match in eV
             else:
