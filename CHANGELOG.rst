@@ -30,8 +30,9 @@ v3.4.5
 - Fix CASTEP energy parsing (``snb-parse --code castep``): the exponent was dropped from the parsed
   ``Final Total Energy`` (e.g. -2.29373722E+003 eV read as -2.29373722 eV), shrinking relative energies
   >~1000-fold, and outputs without this line (e.g. with the default ``BFGS`` ``GEOM_METHOD``) crashed
-  ``snb-parse``. The final SCF energy (``E-0.5TS`` with smearing, matching ``VASP`` and ``ase``) is now
-  parsed. Previously-parsed CASTEP ``<defect>.yaml`` energy files should be deleted and re-parsed.
+  ``snb-parse``. The energy of the last SCF in the ``.castep`` (or ``.castep.gz``) output is now
+  parsed (``E-0.5TS`` with smearing, as for ``VASP``, and dispersion-corrected with ``SEDC``).
+  Previously-parsed CASTEP ``<defect>.yaml`` energy files should be deleted and re-parsed.
 - CP2K / CASTEP output files without an energy (e.g. calculations only just started) are now skipped
   with a warning (rather than crashing ``snb-parse``), and ``.castep_bin`` files are no longer
   parsed as CASTEP output.
@@ -50,8 +51,12 @@ v3.4.5
 - ``distorted_atoms`` can now be a dictionary (``{'defect_name': [indices]}``; as documented, but
   which was previously ignored or crashed) as well as a list (or array) of indices. In
   ``Distortions.from_structures()``, ``distorted_atoms`` indices now refer to the input defect
-  structures, and are mapped to the generated defect supercells (which can have a different site
-  order, e.g. interstitials are moved to index 0).
+  structures, and are matched to the sites of the generated defect supercells (even if displaced,
+  e.g. in relaxed or distorted input structures). Previously they were applied directly to the
+  generated supercells, which can have a different site order (e.g. interstitials are moved to index
+  0), so the wrong atoms could be distorted. Indices taken from generated structures (e.g.
+  ``Distortions.defects_dict`` or ``Unperturbed`` POSCARs) will now select different atoms for such
+  reordered defects. ``distorted_atoms`` for ``Distortions()`` are unchanged.
 - ``identify_defect`` (used by ``Distortions.from_structures()`` and the CLI) fixes:
     - ``defect_index=0`` is no longer ignored (also in ``snb-generate_all`` config files), and a
       user-specified ``defect_index`` / ``defect_coords`` for a substituent displaced from its bulk
@@ -74,13 +79,14 @@ v3.4.5
 - BOM-prefixed (e.g. from Windows editors) or non-UTF-8 (locale-encoded) Quantum Espresso, FHI-aims
   and CASTEP input files are now read correctly.
 - Fix ``UnicodeEncodeError`` with redirected/piped output or a non-UTF-8 locale (e.g.
-  ``snb-generate -v > log.txt`` on Windows), and wrong ``snb-mag -v`` output / exit status.
+  ``snb-generate -v > log.txt`` on Windows), and wrong ``snb-mag -v`` output / exit status. Printed
+  units are now ASCII (``Angstrom``, ``mu_B``), so output works with any console encoding.
 - Fix plots omitting the data point for a lone bond distortion (i.e. when it is the only
   non-imported distortion of that charge state).
-- Ship ``Montserrat-Bold.ttf`` alongside ``Montserrat-Regular.ttf``, so bold text (e.g. plot titles)
-  renders in Montserrat Bold rather than falling back to Regular. The custom-font install check is now
-  per font file, so existing installs also pick up new fonts, and plotting with a read-only
-  ``matplotlib`` install no longer rebuilds the font cache on every plot.
+- Ship ``Montserrat-Bold.ttf`` alongside ``Montserrat-Regular.ttf``, so bold text (e.g. ``doped``
+  plot titles) renders in Montserrat Bold rather than falling back to Regular. The custom-font
+  install check is now per font file, so existing installs also pick up new fonts, and plotting with
+  a read-only ``matplotlib`` install no longer rebuilds the font cache on every plot.
 - Print the actual ``padding`` value in the ``Distortions.from_structures()`` charge-state message.
 - Fix sorting of distortions in ``compare_struct_to_distortions()`` (and thus
   ``get_energy_lowering_distortions()``) with ``pandas`` v3.
