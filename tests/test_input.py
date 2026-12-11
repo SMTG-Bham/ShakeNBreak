@@ -3685,7 +3685,8 @@ class InputTestCase(unittest.TestCase):
         """
         Test that ``distorted_atoms`` for ``Distortions.from_structures()`` are indices in the input defect
         structure, which can differ from the generated defect supercell (here the interstitial is appended
-        at the end of the input structure, but is at index 0 in the generated supercell).
+        at the end of the input structure, but is at index 0 in the generated supercell), including for
+        displaced (e.g. distorted or relaxed) input sites.
         """
         te_nn_indices = [53, 61]  # 2 of the 4 Te NNs (2.71 Å) of the Cd_i (index 64) in Int_Cd_2_struc
         for distorted_atoms in [te_nn_indices, {"Cd_i_C3v_Cd2.71": te_nn_indices}]:
@@ -3709,13 +3710,55 @@ class InputTestCase(unittest.TestCase):
                     for j in te_nn_indices
                 )
 
-        displaced_int_cd_struc = self.Int_Cd_2_struc.copy()
-        displaced_int_cd_struc.translate_sites([53], [0.1, 0, 0])  # 1.3 Å from the bulk site
+        # displaced (e.g. distorted/relaxed) input sites are matched to the generated supercell sites:
+        def _get_mapped_distorted_atoms(defect_struc, distorted_atoms, far_sites_warning=False):
+            if isinstance(defect_struc, str):
+                defect_struc = Structure.from_file(f"{self.VASP_CDTE_DATA_DIR}/{defect_struc}")
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                dist = input.Distortions.from_structures(
+                    [defect_struc],
+                    bulk=self.CdTe_bulk_struc,
+                    bond_distortions=[-0.3],
+                    stdev=0,
+                    distorted_atoms=distorted_atoms,
+                )
+            assert any("more than 2 Å away" in str(warning.message) for warning in w) == far_sites_warning
+            return dist, next(iter(dist.distorted_atoms.values()))
+
+        for shift, far_sites_warning in [(0.1, False), (0.2, True)]:  # 1.3 / 2.6 Å from the bulk site
+            displaced_int_cd_struc = self.Int_Cd_2_struc.copy()
+            displaced_int_cd_struc.translate_sites([53], [shift, 0, 0])
+            assert _get_mapped_distorted_atoms(
+                displaced_int_cd_struc, te_nn_indices, far_sites_warning=far_sites_warning
+            )[1] == [54, 62]
+        assert _get_mapped_distorted_atoms(  # 9 & 21 are nearest to the generated interstitial site (0)
+            "CdTe_Int_Cd_2_-60%_Distortion_Unrattled_POSCAR", [9, 21]
+        )[1] == [10, 22]
+        # relaxed Te_Cd DX: Te_Cd (63; 1.9 Å from the Cd site) is at index 0 in the generated supercell,
+        # and Te 51 is displaced by 1.4 Å:
+        _, dx_distorted_atoms = _get_mapped_distorted_atoms(
+            "CdTe_as_1_Te_on_Cd_-2_DX_Relaxed_CONTCAR", [51, 62, 63]
+        )
+        assert dx_distorted_atoms == [52, 63, 0]
+
+        for v_cd_file in [  # same site order as generated; distorted atoms as in v3.4.4
+            "CdTe_V_Cd_-50%_Distortion_Unrattled_POSCAR",  # Te 32 & 41 displaced by 1.4 Å
+            "vac_1_Cd_0/Bond_Distortion_-30.0%/CONTCAR",  # relaxed, Te 32 & 41 displaced by 0.9 & 1.0 Å
+        ]:
+            dist, mapped_distorted_atoms = _get_mapped_distorted_atoms(v_cd_file, [32, 41])
+            assert mapped_distorted_atoms == [32, 41]
+            structures = dist.apply_distortions(verbose=False)[0]["v_Cd_Td_Te2.83"]["charges"][0][
+                "structures"
+            ]
+            unperturbed = structures["Unperturbed"]
+            distorted = structures["distortions"]["Bond_Distortion_-30.0%"]
+            moved = [i for i, site in enumerate(distorted) if site.distance(unperturbed[i]) > 1e-3]
+            assert moved == [32, 41]
+
         with self.assertRaises(ValueError) as e:
-            input.Distortions.from_structures(
-                [displaced_int_cd_struc], bulk=self.CdTe_bulk_struc, distorted_atoms=te_nn_indices
-            )
-        assert "Could not match site" in str(e.exception)
+            input._get_site_mapping(self.V_Cd_struc, self.CdTe_bulk_struc)
+        assert "have different compositions" in str(e.exception)
 
     def test_local_rattle(
         self,

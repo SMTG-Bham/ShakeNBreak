@@ -36,6 +36,7 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.cp2k.inputs import Cp2kInput
 from pymatgen.io.vasp.inputs import Kpoints
 from pymatgen.io.vasp.sets import BadInputSetWarning
+from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from shakenbreak.analysis import _get_distortion_filename
@@ -537,21 +538,32 @@ def _get_nearest_site_index(structure: Structure, frac_coords, element: str) -> 
     return int(np.argmin(dists))
 
 
-def _get_matching_site_index(site: PeriodicSite, structure: Structure, tol: float = 1.0) -> int:
+def _get_site_mapping(input_structure: Structure, structure: Structure) -> np.ndarray:
     """
-    Get the index of the site in ``structure`` matching ``site`` (i.e. the
-    nearest site of the same element, with periodic boundary conditions),
-    raising a ``ValueError`` if there is no such site within ``tol`` Å.
+    Get the indices of the sites in ``structure`` matching each site in
+    ``input_structure``, as the one-to-one assignment of same-element sites
+    with the minimum total (periodic) distance, so that displaced (e.g.
+    relaxed or distorted) sites are still matched.
     """
-    index = _get_nearest_site_index(structure, site.frac_coords, site.specie.symbol)
-    distance = structure.lattice.get_distance_and_image(site.frac_coords, structure[index].frac_coords)[0]
-    if structure[index].specie.symbol != site.specie.symbol or distance > tol:
+    if input_structure.composition.element_composition != structure.composition.element_composition:
         raise ValueError(
-            f"Could not match site {site} (of the input defect structure) to a {site.specie.symbol} site "
-            f"within {tol} Å in the generated defect supercell. Please check the `distorted_atoms` "
-            f"indices (which should refer to the input defect structure)."
+            f"The input defect structure ({input_structure.composition.formula}) and the generated defect "
+            f"supercell ({structure.composition.formula}) have different compositions, so their sites "
+            f"cannot be matched."
         )
-    return index
+    mapping = np.zeros(len(input_structure), dtype=int)
+    for element in input_structure.symbol_set:
+        input_indices, indices = (
+            [i for i, site in enumerate(struct) if site.specie.symbol == element]
+            for struct in (input_structure, structure)
+        )
+        _, cols = linear_sum_assignment(  # rows = range(len(input_indices)), as square matrix
+            structure.lattice.get_all_distances(
+                input_structure.frac_coords[input_indices], structure.frac_coords[indices]
+            )
+        )
+        mapping[input_indices] = np.array(indices)[cols]
+    return mapping
 
 
 def _get_defect_site(
@@ -3115,12 +3127,13 @@ class Distortions:
                 indices starting from 0, matching python / ``pymatgen`` 0-indexing),
                 as a dictionary with format: ``{'defect_name': [atom1, atom2, ...]}``
                 (e.g ``{'vac_1_Cd': [0, 1]}``), or a list of indices to use for all
-                defects. These are mapped to the matching sites (same element,
-                within 1 Å) in the generated defect supercells (i.e.
-                ``DefectEntry.sc_entry.structure`` in ``Distortions.defects_dict``),
-                which can have a different site order (e.g. interstitials are moved
-                to index 0). If None, or for defects not in the dictionary, the
-                closest neighbours to the defect are chosen.
+                defects. These are mapped to the matching sites in the generated
+                defect supercells (i.e. ``DefectEntry.sc_entry.structure`` in
+                ``Distortions.defects_dict``; same element, with the minimum total
+                distance between matched sites, so displaced/relaxed sites are
+                still matched), which can have a different site order (e.g.
+                interstitials are moved to index 0). If None, or for defects not in
+                the dictionary, the closest neighbours to the defect are chosen.
                 (Default: None)
             **mc_rattle_kwargs (:obj:`dict`):
                 Additional keyword arguments to pass to ``hiphive``'s
@@ -3272,13 +3285,18 @@ class Distortions:
                     for entry, input_struct in zip(defect_entries, input_structures, strict=True)
                     if entry.sc_entry.structure == sc_structure
                 )
-                distorted_atoms[defect_name] = [
-                    _get_matching_site_index(input_structure[int(i)], sc_structure) for i in indices
-                ]
-                if len(set(distorted_atoms[defect_name])) < len(distorted_atoms[defect_name]):
-                    raise ValueError(
-                        f"Multiple `distorted_atoms` indices for {defect_name} ({list(indices)}) matched "
-                        f"the same site in the generated defect supercell: {distorted_atoms[defect_name]}"
+                site_mapping = _get_site_mapping(input_structure, sc_structure)
+                distorted_atoms[defect_name] = [int(site_mapping[int(i)]) for i in indices]
+                if far_sites := {
+                    int(i): j
+                    for i, j in zip(indices, distorted_atoms[defect_name], strict=True)
+                    if input_structure[int(i)].distance(sc_structure[j]) > 2
+                }:
+                    warnings.warn(
+                        f"`distorted_atoms` sites for {defect_name} were matched to sites more than 2 Å "
+                        f"away in the generated defect supercell ({{input structure index: generated "
+                        f"supercell index}}: {far_sites}). Please check the `distorted_atoms` indices "
+                        f"(which should refer to the input defect structure)."
                     )
 
         return cls(
