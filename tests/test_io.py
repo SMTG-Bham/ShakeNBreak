@@ -274,6 +274,11 @@ class IoTestCase(unittest.TestCase):
             os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_10.0%")
             with gzip.open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_10.0%/geom.castep.gz", "wt") as f:
                 f.write(bfgs_castep)
+            os.mkdir(f"{tmp}/vac_1_Cd_0/Bond_Distortion_40.0%")  # uncompressed preferred over (old) .gz
+            with gzip.open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_40.0%/geom.castep.gz", "wt") as f:
+                f.write(bfgs_castep)
+            with open(f"{tmp}/vac_1_Cd_0/Bond_Distortion_40.0%/geom.castep", "w") as f:
+                f.write("Final energy =  -2.29373775E+003     eV\n")
             energies = loadfn(parse_energies("vac_1_Cd_0", tmp, code="castep"))
 
         # energy of the last SCF: 'Final energy' (DMD, no smearing), 'NB est. 0K energy' (BFGS, smearing),
@@ -287,6 +292,7 @@ class IoTestCase(unittest.TestCase):
                 -0.2: -341.5163888035,
                 0.2: -341.516377994,
                 0.1: -217.0053176696,
+                0.4: -2293.73775,
             }
         }
 

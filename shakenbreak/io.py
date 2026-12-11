@@ -46,7 +46,7 @@ def parse_energies(
             Filename of the output file, if different from the ShakeNBreak defaults
             that are defined in the default input files:
             (i.e. vasp: "OUTCAR", cp2k: "relax.out", espresso: "espresso.out",
-            castep: "\*.castep", fhi-aims: "aims.out")
+            castep: "\*.castep" (or "\*.castep.gz"), fhi-aims: "aims.out")
             Defaults to the ``ShakeNBreak`` default filenames.
         verbose (:obj:`bool`):
             If True, print information about renamed/saved-over files.
@@ -166,9 +166,14 @@ def parse_energies(
     def parse_castep_energy(defect_dir, dist, energy, castep_out):
         """Parse CASTEP energy from .castep file."""
         converged = False
-        output_files = [
-            file for file in os.listdir(f"{defect_dir}/{dist}") if file.endswith((".castep", ".castep.gz"))
-        ]
+        output_files = sorted(  # prefer uncompressed output, if both present
+            (
+                file
+                for file in os.listdir(f"{defect_dir}/{dist}")
+                if file.endswith((".castep", ".castep.gz"))
+            ),
+            key=lambda file: file.endswith(".gz"),
+        )
         if output_files and os.path.exists(f"{defect_dir}/{dist}/{output_files[0]}"):
             castep_out = f"{defect_dir}/{dist}/{output_files[0]}"
         elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
