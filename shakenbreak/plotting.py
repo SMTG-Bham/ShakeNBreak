@@ -5,6 +5,7 @@ energy-lowering distortions.
 
 import contextlib
 import datetime
+import glob
 import os
 import shutil
 import warnings
@@ -25,58 +26,34 @@ MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _install_custom_font():
-    """Check if SnB custom fonts have been installed, and install them otherwise."""
-    # Find where matplotlib stores its True Type fonts
-    mpl_data_dir = os.path.dirname(mpl.matplotlib_fname())
-    mpl_fonts_dir = os.path.join(mpl_data_dir, "fonts", "ttf")
-    fonts_dir = MODULE_DIR
-    session_fonts = {font.fname for font in font_manager.fontManager.ttflist}
-    ttf_fonts = [  # check per file, so newly-added font files (e.g. Bold) are also installed
-        file_name
-        for file_name in os.listdir(fonts_dir)
-        if ".ttf" in file_name
-        and not os.path.exists(os.path.join(mpl_fonts_dir, file_name))
-        and os.path.join(fonts_dir, file_name) not in session_fonts  # not already added in this session
-    ]
-    if ttf_fonts:  # If custom fonts haven't been installed, install them
-        try:
-            # Copy the font files to matplotlib's True Type font directory
-            copied_fonts = []
-            for font in ttf_fonts:  # must be in ttf format for matplotlib
-                old_path = os.path.join(fonts_dir, font)
-                new_path = os.path.join(mpl_fonts_dir, font)
-                with contextlib.suppress(Exception):  # e.g. read-only matplotlib install
-                    shutil.copyfile(old_path, new_path)
-                    copied_fonts.append(font)
-                    print("Copying " + old_path + " -> " + new_path)
+    """
+    Check if SnB custom fonts have been installed, and install them otherwise.
 
-            # Add fonts to Matplotlib FontManager for the current session
-            for font in ttf_fonts:
-                font_manager.fontManager.addfont(os.path.join(fonts_dir, font))
-                if font in copied_fonts:
-                    print(f"Adding {font} font to matplotlib fonts.")
-
-            # Only rebuild matplotlib's fontList cache (slow) if fonts were newly copied, otherwise (e.g.
-            # read-only matplotlib install) fonts are just added to the current session's FontManager above
-            if copied_fonts:
-                # Try to delete matplotlib's fontList cache
-                mpl_cache_dir = mpl.get_cachedir()
-                mpl_cache_dir_ls = os.listdir(mpl_cache_dir)
-                for file_name in mpl_cache_dir_ls:
-                    if "fontlist" in file_name.lower():
-                        fontList_path = os.path.join(mpl_cache_dir, file_name)
-                        if os.path.exists(fontList_path):
-                            os.remove(fontList_path)
-                            print("Deleted the matplotlib fontList cache.")
-                if not any("fontlist" in file_name.lower() for file_name in mpl_cache_dir_ls):
-                    print("Couldn't find matplotlib cache, so will continue.")
-                font_manager._load_fontmanager(try_read_cache=False)  # rebuild cache with new fonts
-
-        except Exception:
-            warnings.warn(
-                "An issue occured while installing the custom font for ShakeNBreak. The widely available "
-                "Helvetica font will be used instead."
-            )
+    The fonts are copied to ``matplotlib``'s font directory (rebuilding the
+    font cache) if possible, and registered with ``matplotlib``'s font manager
+    for the current session otherwise (e.g. for read-only ``matplotlib``
+    installations).
+    """
+    try:
+        mpl_fonts_dir = os.path.join(os.path.dirname(mpl.matplotlib_fname()), "fonts", "ttf")
+        registered_fonts = {font.fname for font in font_manager.fontManager.ttflist}
+        copied = False
+        for font_path in glob.glob(os.path.join(MODULE_DIR, "*.ttf")):  # per file, so new fonts are added
+            mpl_font_path = os.path.join(mpl_fonts_dir, os.path.basename(font_path))
+            if os.path.exists(mpl_font_path) or font_path in registered_fonts:
+                continue  # already installed, or registered in this session
+            with contextlib.suppress(OSError):  # e.g. read-only matplotlib installation
+                shutil.copyfile(font_path, mpl_font_path)
+                copied = True
+                print(f"Copying {font_path} -> {mpl_font_path}")
+            font_manager.fontManager.addfont(font_path)  # available in the current session
+        if copied:  # rebuild matplotlib's on-disk font cache (slow), so new sessions find the fonts
+            font_manager._load_fontmanager(try_read_cache=False)
+    except Exception:
+        warnings.warn(
+            "An issue occurred while installing the custom font for ShakeNBreak. The widely available "
+            "Helvetica font will be used instead."
+        )
 
 
 def _get_backend(save_format: str) -> str | None:
