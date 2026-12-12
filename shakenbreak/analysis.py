@@ -325,7 +325,7 @@ def analyse_defect_site(
         for i in crystalNN.get_nn_info(struct, site_index)
     ]
     bond_length_df = pd.DataFrame(bond_lengths)
-    print("\nBond-lengths (in \u00c5) to nearest neighbours: ")
+    print("\nBond-lengths (in Angstrom) to nearest neighbours: ")
     if _isipython():
         display(bond_length_df)
         print()  # spacing
@@ -376,7 +376,7 @@ def analyse_structure(
 
     defect_site = distortion_metadata["defects"][defect_name_without_charge].get(
         "defect_site_index"
-    )  # 0-indexed, for the sorted structure (as written to VASP files / parsed by SnB)
+    )  # zero-based index in the sorted structure
     if defect_site is None:  # for vacancies, get fractional coordinates
         defect_frac_coords = distortion_metadata["defects"][defect_name_without_charge]["unique_site"]
         return analyse_defect_site(structure, name=defect_species, vac_site=defect_frac_coords)

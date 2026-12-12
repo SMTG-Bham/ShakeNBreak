@@ -292,7 +292,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.25 \u00c5" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.25 Angstrom" in result.output
         )
         defect_name = "v_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -357,7 +357,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 Angstrom" in result.output
         )
         assert f"Defect: {defect_name}" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -949,7 +949,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 Angstrom" in result.output
         )
         defect_name = "Te_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -1123,7 +1123,7 @@ oxidation_states:
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 Angstrom" in result.output
         )
         defect_name = "v_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -1168,7 +1168,7 @@ local_rattle: False
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', '0.0',"
-            " '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5"
+            " '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Angstrom"
             in result.output
         )
         assert f"Defect: {defect_name}" in result.output
@@ -1255,7 +1255,7 @@ local_rattle: False
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', '0.0',"
-            " '0.25', '0.5']. Then, will rattle with a std dev of 0.25 \u00c5" in result.output
+            " '0.25', '0.5']. Then, will rattle with a std dev of 0.25 Angstrom" in result.output
         )
         assert "Defect: Wally_McDoodle" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -1443,7 +1443,7 @@ POTCAR:
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, will rattle"
-            " with a std dev of 0.25 \u00c5" in result.output
+            " with a std dev of 0.25 Angstrom" in result.output
         )
         assert f"Defect: {defect_name}" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -1676,7 +1676,7 @@ POTCAR:
         )  # Defect name not parsed from config
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 \u00c5"
+            "will rattle with a std dev of 0.28 Angstrom"
             in result.output  # test auto-determined stdev and bond length
         )
         # Only neutral charge state
@@ -1734,7 +1734,7 @@ POTCAR:
         )  # Defect name not parsed from config
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 \u00c5"
+            "will rattle with a std dev of 0.28 Angstrom"
             in result.output  # test auto-determined stdev and bond length
         )
         assert (
@@ -1791,6 +1791,43 @@ POTCAR:
         assert os.path.exists(f"{defect_name}_-6")
         assert not os.path.exists(f"{defect_name}_+5")
         assert not os.path.exists(f"{defect_name}_-7")
+
+    def test_snb_generate_all_defect_position_without_charges(self):
+        """
+        Test ``generate_all`` with ``defect_index`` (including 0, previously ignored) or ``defect_coords``
+        set for a defect in the config file, without ``charges`` (previously crashed) or with
+        ``charge: 0``.
+        """
+        os.chdir(os.path.dirname(__file__))  # where tearDown() cleans up
+        v_cd = self.CdTe_bulk_struc.copy()
+        v_cd.remove_sites([5])  # auto site-matching gives site 5, so site 0 must come from the config
+        for position, charge, site in [
+            ("defect_index: 0", "", "[0.000, 0.000, 0.000]"),
+            ("defect_coords: [0.5, 0.0, 0.5]", "", "[0.500, 0.000, 0.500]"),
+            ("defect_index: 0", "charge: 0", "[0.000, 0.000, 0.000]"),
+        ]:
+            os.mkdir("pesky_defects")
+            v_cd.to(filename="pesky_defects/v_Cd_POSCAR", fmt="poscar")
+            with open("test_config.yml", "w") as fp:
+                fp.write(f"defects:\n  v_Cd:\n    {position}\n    {charge}\nbond_distortions: [0.3,]\n")
+            result = self._run_cli(
+                [
+                    "generate_all",
+                    "-d",
+                    "pesky_defects/",
+                    "-b",
+                    f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR",
+                    "--config",
+                    "test_config.yml",
+                ],
+            )[0]
+            assert result.exit_code == 0
+            assert f"with site Cd at {site}" in result.output  # user-specified site used
+            charge_states = [0] if charge else range(-3, 2)  # default charge states if not set
+            assert sorted(i for i in os.listdir() if i.startswith("v_Cd_Td_Te2.83_")) == sorted(
+                f"v_Cd_Td_Te2.83_{'+' if q > 0 else ''}{q}" for q in charge_states
+            )
+            self.tearDown()
 
     @unittest.skipIf(os.name == "nt", "snb-run requires bash")
     def test_run(self):
@@ -3186,6 +3223,10 @@ Chosen VASP error message: {error_string}
         assert os.path.exists("v_Ti_0/v_Ti_0.csv")  # parsed successfully
         os.chdir(file_path)
 
+        with CliRunner().isolated_filesystem():  # top-level folder with no defect folders
+            result, _, _, _ = self._run_cli(["analyse"])
+        assert result.exit_code == 0
+
     def test_plot(self):
         """Test plot() function."""
         # Test the following options:
@@ -3743,13 +3784,13 @@ Chosen VASP error message: {error_string}
         result, _, _, _ = self._run_cli(
             ["mag", "-v", "-o", f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed/OUTCAR"],
         )
-        assert "Magnetisation is above threshold (>0.01 \u00b5B/atom)" in result.output
+        assert "Magnetisation is above threshold (>0.01 mu_B/atom)" in result.output
         assert result.exit_code == 1
 
         # test defaulting to current OUTCAR:
         os.chdir(f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed")
         result, _, _, _ = self._run_cli(["mag", "-v"])
-        assert "Magnetisation is above threshold (>0.01 \u00b5B/atom)" in result.output
+        assert "Magnetisation is above threshold (>0.01 mu_B/atom)" in result.output
         assert result.exit_code == 1
 
         # test quiet output when no args set (no help message printed!)
@@ -3761,5 +3802,39 @@ Chosen VASP error message: {error_string}
         with open("INCAR", "w") as f:
             f.write("ISPIN = 2")
         result, _, _, _ = self._run_cli(["mag", "-v", "-t", "1"])
-        assert "Magnetisation is below threshold (<1.0 \u00b5B/atom)" in result.output
+        assert "Magnetisation is below threshold (<1.0 mu_B/atom)" in result.output
         assert result.exit_code == 0
+
+    def test_verbose_output_non_utf8_stdout(self):
+        """
+        Test that verbose ``snb-generate`` (incl. dimer info) and ``snb-mag`` output does not crash
+        with a non-UTF-8 stdout (e.g. redirected output on Windows, or a non-UTF-8 locale).
+        """
+        for charset in ["cp1252", "cp932"]:  # stdout encoding, e.g. Western European / Japanese Windows
+            os.chdir(os.path.dirname(__file__))
+            runner = CliRunner(charset=charset)
+            result = runner.invoke(
+                snb,
+                [
+                    "generate",
+                    "-d",
+                    f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR",
+                    "-b",
+                    f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR",
+                    "-c 0",
+                    "-v",
+                ],
+                catch_exceptions=False,
+            )
+            assert result.exit_code == 0
+            assert "will rattle with a std dev of 0.28 Angstrom" in result.output
+            assert "Distorted Neighbour Distances: 2.76 Angstrom" in result.output  # dimer info
+            self.tearDown()
+
+            os.chdir(f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed")
+            with open("INCAR", "w") as f:
+                f.write("ISPIN = 2")
+            result = runner.invoke(snb, ["mag", "-v", "-t", "1"])
+            if_present_rm("INCAR")
+            assert "Magnetisation is below threshold (<1.0 mu_B/atom)" in result.output
+            assert result.exit_code == 0

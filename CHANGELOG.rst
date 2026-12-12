@@ -1,6 +1,36 @@
 Change Log
 ==========
 
+v3.4.5
+----------
+- Fix bond distortions being applied around the wrong atom for substitutions and interstitials from
+  ``doped`` (e.g. ``DefectsGenerator``), as the defect site index referred to the primitive cell rather
+  than the defect supercell. This affected substitutions with ``doped`` v2.0 onwards (Aug 2023),
+  interstitials with ``doped`` v2.1 onwards (Nov 2023; except those of the first-listed element), and
+  other ``DefectEntry``\s with primitive-cell ``Defect`` objects, but not vacancies or defects from
+  structure files (``Distortions.from_structures()``, ``snb-generate``). Affected distortions should
+  be regenerated.
+- Atom indices in ``distortion_metadata.json`` now refer to the sorted defect structures (as parsed by
+  ``ShakeNBreak``), fixing ``analysis.analyse_structure`` analysing the wrong atom for defects which
+  are reordered upon sorting (e.g. substitutions and interstitials from
+  ``Distortions.from_structures()`` / ``snb-generate``).
+- Fix the default rattle ``seed`` (``int(distortion_factor * 100)``) being set for the first distortion
+  and then reused for all others. Each distortion now gets its own seed as intended, which changes
+  the default-generated structures.
+- ``distorted_atoms`` can now be a dictionary (``{'defect_name': [indices]}``; as documented, but
+  previously ignored or crashing) as well as a list of indices. In ``Distortions.from_structures()``,
+  the indices now refer to the input defect structures and are matched to the generated defect
+  supercells, which can have a different site order (e.g. interstitials are moved to index 0), so
+  previously the wrong atoms could be distorted. ``distorted_atoms`` for ``Distortions()`` are
+  unchanged.
+- Ship ``Montserrat-Bold.ttf``, so bold text (e.g. ``doped`` plot titles) renders in Montserrat Bold.
+- Fix ``plot_datasets()`` with more than 10 datasets on ``matplotlib`` v3.11 (by @yarrrly), and
+  sorting of distortions in ``compare_struct_to_distortions()`` with ``pandas`` v3.
+- Restrict to ``doped`` < 4 (``doped`` v4 will require a later ``ShakeNBreak`` version).
+- Miscellaneous robustness updates, mostly for non-``VASP`` codes (output parsing, input files),
+  ``identify_defect`` (e.g. ``defect_index=0``) and the CLI.
+
+
 v3.4.4
 ----------
 - Update ``doped`` requirement and use latest ``doped`` oxidation state functions.

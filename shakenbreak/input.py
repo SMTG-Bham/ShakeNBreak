@@ -10,6 +10,7 @@ import datetime as dt
 import os
 import shutil
 import warnings
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -35,11 +36,12 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.cp2k.inputs import Cp2kInput
 from pymatgen.io.vasp.inputs import Kpoints
 from pymatgen.io.vasp.sets import BadInputSetWarning
+from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from shakenbreak.analysis import _get_distortion_filename
 from shakenbreak.distortions import _get_stdev_and_d_min, distort_and_rattle
-from shakenbreak.io import parse_fhi_aims_input, parse_qe_input
+from shakenbreak.io import _read_input_file_lines, parse_fhi_aims_input, parse_qe_input
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 default_potcar_dict = loadfn(f"{MODULE_DIR}/SnB_input_files/default_POTCARs.yaml")
@@ -519,9 +521,37 @@ def _get_nearest_site_index(structure: Structure, frac_coords, element: str) -> 
     Get the index of the ``element`` site in ``structure`` nearest to
     ``frac_coords``.
     """
-    dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords)[0]
-    dists[[site.specie.symbol != element for site in structure]] = np.inf
-    return int(np.argmin(dists))
+    indices = structure.indices_from_symbol(element)
+    if not indices:
+        raise ValueError(f"No {element} sites found in the defect supercell ({structure.formula}).")
+    dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords[list(indices)])[0]
+    return indices[np.argmin(dists)]
+
+
+def _get_site_mapping(input_structure: Structure, structure: Structure) -> np.ndarray:
+    """
+    Get the indices of the sites in ``structure`` matching each site in
+    ``input_structure``, as the one-to-one assignment of same-element sites
+    with the minimum total (periodic) distance, so that displaced (e.g.
+    relaxed or distorted) sites are still matched.
+    """
+    if input_structure.composition.element_composition != structure.composition.element_composition:
+        raise ValueError(
+            f"The input defect structure ({input_structure.composition.formula}) and the generated defect "
+            f"supercell ({structure.composition.formula}) have different compositions, so their sites "
+            f"cannot be matched."
+        )
+    mapping = np.zeros(len(input_structure), dtype=int)
+    for element in input_structure.symbol_set:
+        input_indices = list(input_structure.indices_from_symbol(element))
+        indices = list(structure.indices_from_symbol(element))
+        _, cols = linear_sum_assignment(  # rows = range(len(input_indices)), as square matrix
+            structure.lattice.get_all_distances(
+                input_structure.frac_coords[input_indices], structure.frac_coords[indices]
+            )
+        )
+        mapping[input_indices] = np.array(indices)[cols]
+    return mapping
 
 
 def _get_defect_entry_from_defect(
@@ -2039,7 +2069,7 @@ class Distortions:
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             f"{rounded_distortions}.",
-            f"Then, will rattle with a std dev of {stdev:.2f} \u00c5 \n",
+            f"Then, will rattle with a std dev of {stdev:.2f} Angstrom \n",
         )
 
     def _get_bond_distortions(
@@ -2816,8 +2846,9 @@ class Distortions:
                 try:
                     calc = Castep(directory=f"{folder_path}")
                     calc.set_kpts({"size": (1, 1, 1), "gamma": True})
-                    with open(input_file, encoding="utf-8") as f:
-                        read_param(fd=f, calc=calc)
+                    # read_param rather than merge_param, to ignore `# ASE_INTERFACE` options (e.g. a stale
+                    # `_directory` in a .param file previously written by ASE/ShakeNBreak):
+                    read_param(fd=StringIO("".join(_read_input_file_lines(input_file))), calc=calc)
                     calc.param.charge = charge  # Defect charge state
                     calc.set_atoms(atoms)
                     calc.initialize()  # this writes the .param file
@@ -3046,17 +3077,19 @@ class Distortions:
                 (Default: None)
             distorted_atoms (:obj:`dict` or :obj:`list`):
                 Optional argument to specify the indices of the neighbouring
-                atoms to distort, in the generated defect supercells (i.e.
-                ``DefectEntry.sc_entry.structure`` in
-                ``Distortions.defects_dict``; with indices starting from 0,
-                matching python / ``pymatgen`` 0-indexing), as a dictionary
-                with format: ``{'defect_name': [atom1, atom2, ...]}`` (e.g
+                atoms to distort, in the input ``defects`` structures (with
+                indices starting from 0, matching python / ``pymatgen``
+                0-indexing), as a dictionary with format:
+                ``{'defect_name': [atom1, atom2, ...]}`` (e.g
                 ``{'vac_1_Cd': [0, 1]}``), or a list of indices to use for all
-                defects. If None, or for defects not in the dictionary, the
-                closest neighbours to the defect are chosen. Note that this
-                site order can differ from that of the input ``defects``
-                structures (and of the written, sorted, structure files), so
-                take indices from ``Distortions.defects_dict``.
+                defects. These are mapped to the matching sites in the
+                generated defect supercells (``DefectEntry.sc_entry.structure``
+                in ``Distortions.defects_dict``; same element, assigned to
+                minimise the total site displacement, so relaxed or distorted
+                input structures can be used), whose site order can differ
+                (e.g. interstitials are moved to index 0). If None, or for
+                defects not in the dictionary, the closest neighbours to the
+                defect are chosen.
                 (Default: None)
             **mc_rattle_kwargs (:obj:`dict`):
                 Additional keyword arguments to pass to ``hiphive``'s
@@ -3092,6 +3125,7 @@ class Distortions:
         """
         # Transform structure to defect object
         defect_entries = []
+        structure_pairs = []  # one (generated supercell, input structure) pair per defect
         if isinstance(defects, Structure):  # single defect, convert to list
             defects = [defects]
 
@@ -3111,69 +3145,46 @@ class Distortions:
                 f"with a `padding = {padding}` on either side of this range."
             )
 
-        for defect_structure in defects:
-            if isinstance(defect_structure, Structure):
-                if defect := identify_defect(
-                    defect_structure=defect_structure,
-                    bulk_structure=bulk,
-                ):
-                    # Generate a defect entry for each charge state
-                    defect.user_charges = defect.get_charge_states(padding=padding)
-                    defect_entries.extend(
-                        _get_defect_entry_from_defect(defect=defect, charge_state=charge)
-                        for charge in defect.user_charges
-                    )
-
-            # Check if user gives dict with structure and defect_coords/defect_index
-            elif isinstance(defect_structure, (tuple, list)):
-                if len(defect_structure) != 2:
+        for item in defects:
+            defect_index = defect_coords = None
+            if isinstance(item, (tuple, list)):
+                if len(item) != 2:
                     raise ValueError(
                         "If an entry in `defect_entries` is a tuple/list, it must be in the "
                         "format: (defect Structure, frac_coords/index)"
                     )
-                if isinstance(defect_structure[1], (int, float)):  # defect index
-                    defect = identify_defect(
-                        defect_structure=defect_structure[0],
-                        bulk_structure=bulk,
-                        defect_index=int(defect_structure[1]),
-                    )
-                elif isinstance(defect_structure[1], (list, tuple, np.ndarray)):
-                    defect = identify_defect(
-                        defect_structure=defect_structure[0],
-                        bulk_structure=bulk,
-                        defect_coords=defect_structure[1],
-                    )
+                defect_structure, position = item
+                if isinstance(position, (int, float)):
+                    defect_index = int(position)
+                elif isinstance(position, (list, tuple, np.ndarray)):
+                    defect_coords = position
                 else:
                     warnings.warn(
-                        f"Unrecognised format for defect frac_coords/index: {defect_structure[1]} "
+                        f"Unrecognised format for defect frac_coords/index: {position} "
                         f"in `defect_entries`. If specifying frac_coords, it should be a list or numpy "
-                        f"array, or if specifying defect index, should be an integer. Got type"
-                        f" {type(defect_structure[1])} instead. "
+                        f"array, or if specifying defect index, should be an integer. Got type "
+                        f"{type(position)} instead. "
                         f"Will proceed with auto-site matching."
                     )
-                    defect = identify_defect(defect_structure=defect_structure[0], bulk_structure=bulk)
-
-                if defect:
-                    defect.user_charges = defect.get_charge_states(padding=padding)
-                    # Generate a defect entry for each charge state:
-                    for charge in defect.user_charges:
-                        defect_entries.append(
-                            _get_defect_entry_from_defect(defect=defect, charge_state=charge)
-                        )
-
-                else:
-                    warnings.warn(
-                        "Failed to identify defect from input structures. Please check bulk and "
-                        "defect structures correspond to the same supercell and/or specify defect "
-                        "site(s) by inputting `defect_entries = [(defect Structure, frac_coords/index), "
-                        "...]` instead."
-                    )
-
             else:
+                defect_structure = item
+
+            if not isinstance(defect_structure, Structure):
                 raise TypeError(
                     "Wrong format for `defect_entries`. Should be a list of pymatgen Structure objects, "
                     f"but got a list of {[type(entry) for entry in defects]} instead."
                 )
+            defect = identify_defect(
+                defect_structure=defect_structure,
+                bulk_structure=bulk,
+                defect_index=defect_index,
+                defect_coords=defect_coords,
+            )
+            defect.user_charges = defect.get_charge_states(padding=padding)
+            entries = [_get_defect_entry_from_defect(defect, charge) for charge in defect.user_charges]
+            defect_entries.extend(entries)
+            if distorted_atoms is not None and entries:
+                structure_pairs.append((entries[0].sc_entry.structure, defect_structure))
 
         # Check defect_entries not empty
         if not defect_entries:
@@ -3182,10 +3193,37 @@ class Distortions:
                 "correspond to the same supercell and/or specify defect site(s) by inputting "
                 "`defect_entries = [(defect Structure, frac_coords/index), ...]` instead."
             )
-        # Check entries in defect dict
+        defects_dict = _get_defects_dict_from_defects_entries(defect_entries)
+
+        if distorted_atoms is not None:
+            # Naming can regroup entries. Match each named supercell to its original input only once.
+            distorted_atoms = (
+                distorted_atoms.copy()
+                if isinstance(distorted_atoms, dict)
+                else dict.fromkeys(defects_dict, distorted_atoms)
+            )
+            for defect_name, entries in defects_dict.items():
+                if distorted_atoms.get(defect_name) is None:
+                    continue
+                sc_structure = entries[0].sc_entry.structure
+                input_structure = next(original for sc, original in structure_pairs if sc == sc_structure)
+                indices = [int(i) for i in distorted_atoms[defect_name]]
+                mapped = _get_site_mapping(input_structure, sc_structure)[indices].tolist()
+                distorted_atoms[defect_name] = mapped
+                if far_sites := {
+                    i: j
+                    for i, j in zip(indices, mapped, strict=True)
+                    if input_structure[i].distance(sc_structure[j]) > 2
+                }:
+                    warnings.warn(
+                        f"`distorted_atoms` sites for {defect_name} were matched to sites more than 2 Å "
+                        f"away in the generated defect supercell ({{input structure index: generated "
+                        f"supercell index}}: {far_sites}). Please check the `distorted_atoms` indices "
+                        f"(which should refer to the input defect structure)."
+                    )
 
         return cls(
-            defect_entries=_get_defects_dict_from_defects_entries(defect_entries),
+            defect_entries=defects_dict,
             oxidation_states=oxidation_states,
             dict_number_electrons_user=dict_number_electrons_user,
             distortion_increment=distortion_increment,
