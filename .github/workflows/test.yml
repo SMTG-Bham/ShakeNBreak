@@ -30,13 +30,6 @@ jobs:
           # released doped (<4) from PyPI; matplotlib<3.11 as plot baselines were generated with <3.11:
           pip install -e .[tests] "matplotlib<3.11"
 
-      - name: Check package versions
-        run: |
-          pip show -V pymatgen-analysis-defects
-          pip show -V pymatgen
-          pip show -V pytest
-          pip show -V doped
-
       - name: Test
         run:  |
           pytest -vv -m "not mpl_image_compare" tests  # all non-plotting tests
