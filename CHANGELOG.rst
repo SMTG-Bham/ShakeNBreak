@@ -3,95 +3,32 @@ Change Log
 
 v3.4.5
 ----------
-- Fix bond distortions for substitutions and interstitials from ``doped`` (e.g. ``DefectsGenerator``)
-  being applied around the wrong atom. The defect site index was taken from the ``Defect`` object,
-  which refers to the primitive cell rather than the defect supercell. The defect site is now
-  taken as the site of the defect element nearest ``DefectEntry.sc_defect_frac_coords``.
-  This affected substitutions generated with ``doped`` v2.0 onwards (Aug 2023), interstitials with
-  ``doped`` v2.1 onwards (Nov 2023; except those of the first-listed element in the structure), and
-  other ``DefectEntry`` inputs with primitive-cell ``Defect`` objects (e.g. from
-  ``pymatgen-analysis-defects``). Vacancies, and defects generated from structure files
-  (``Distortions.from_structures()``, ``snb-generate``), were not affected. Affected distortions
-  should be regenerated.
-- Atom indices in ``distortion_metadata.json`` now refer to the sorted defect structures, as parsed by
-  ``ShakeNBreak`` (for all codes). Previously ``analysis.analyse_structure`` analysed the wrong atom
-  for defects which are reordered upon sorting, including substitutions and interstitials from
-  ``Distortions.from_structures()`` / ``snb-generate``.
-- Fix defect site determination for ``DefectEntry``\s without ``sc_defect_frac_coords`` in non-diagonal
-  supercells.
-- Fix the default rattle ``seed`` (``int(distortion_factor * 100)``) only being set for the first
-  distortion and then reused for all others (e.g. seed 40, from -60%, for every distortion). Each
-  distortion now gets its own seed as intended, which changes the default-generated structures. A
-  user-specified ``seed=0`` is also no longer ignored.
-- Fix ``ROPT`` being written as ``ROPT = 1 -3 1 -3 ...`` (rather than ``ROPT = 0.001 0.001 ...``) in
-  generated ``INCAR``\s with ``pymatgen`` 2026.2.24 / ``pymatgen-core`` 2026.2.24 to 2026.5.18 (also
-  with ``ShakeNBreak`` v3.4.4). Users with these versions should check existing ``INCAR``\s for
-  ``ROPT = 1 -3 ...``.
-- Fix CASTEP energy parsing (``snb-parse --code castep``): the exponent was dropped from the parsed
-  ``Final Total Energy`` (e.g. -2.29373722E+003 eV read as -2.29373722 eV), shrinking relative energies
-  >~1000-fold, and outputs without this line (e.g. with the default ``BFGS`` ``GEOM_METHOD``) crashed
-  ``snb-parse``. The energy of the last SCF in the ``.castep`` (or ``.castep.gz``) output is now
-  parsed (``E-0.5TS`` with smearing, as for ``VASP``, and dispersion-corrected with ``SEDC``).
-  Previously-parsed CASTEP ``<defect>.yaml`` energy files should be deleted and re-parsed.
-- CP2K / CASTEP output files without an energy (e.g. calculations only just started) are now skipped
-  with a warning (rather than crashing ``snb-parse``), and ``.castep_bin`` files are no longer
-  parsed as CASTEP output.
-- ``parse_energies`` now uses ``filename`` when the default output file is absent, for all codes
-  (previously ignored for VASP, while for Quantum Espresso / CP2K / FHI-aims the missing default file
-  was used, giving spurious warnings, or crashing for CP2K).
-- Fix ``parse_energies`` (and thus ``snb-parse`` / ``snb-groundstate``) for a defect folder inside a
-  folder of the same name (e.g. ``v_Ti_0/v_Ti_0``), and with a trailing slash in ``defect`` (e.g.
-  ``snb-parse -d v_Ti_0/``).
-- Fix ``write_groundstate_structure(all=False)`` with a relative ``output_path`` (including the
-  default ``"."``, or with a trailing slash), which crashed or wrote a misnamed energies file. It
-  (and ``snb-groundstate``) now warns rather than crashing when the defect folder is not found or no
-  energies can be parsed.
-- Fix ``snb-analyse`` in the top-level directory (without ``--defect``) re-analysing the last defect,
-  and crashing in a directory without defect folders.
+- Fix bond distortions being applied around the wrong atom for substitutions and interstitials from
+  ``doped`` (e.g. ``DefectsGenerator``), as the defect site index referred to the primitive cell rather
+  than the defect supercell. This affected substitutions with ``doped`` v2.0 onwards (Aug 2023),
+  interstitials with ``doped`` v2.1 onwards (Nov 2023; except those of the first-listed element), and
+  other ``DefectEntry``\s with primitive-cell ``Defect`` objects, but not vacancies or defects from
+  structure files (``Distortions.from_structures()``, ``snb-generate``). Affected distortions should
+  be regenerated.
+- Atom indices in ``distortion_metadata.json`` now refer to the sorted defect structures (as parsed by
+  ``ShakeNBreak``), fixing ``analysis.analyse_structure`` analysing the wrong atom for defects which
+  are reordered upon sorting (e.g. substitutions and interstitials from
+  ``Distortions.from_structures()`` / ``snb-generate``).
+- Fix the default rattle ``seed`` (``int(distortion_factor * 100)``) being set for the first distortion
+  and then reused for all others. Each distortion now gets its own seed as intended, which changes
+  the default-generated structures.
 - ``distorted_atoms`` can now be a dictionary (``{'defect_name': [indices]}``; as documented, but
-  which was previously ignored or crashed) as well as a list (or array) of indices. In
-  ``Distortions.from_structures()``, ``distorted_atoms`` indices now refer to the input defect
-  structures, and are matched to the sites of the generated defect supercells (even if displaced,
-  e.g. in relaxed or distorted input structures). Previously they were applied directly to the
-  generated supercells, which can have a different site order (e.g. interstitials are moved to index
-  0), so the wrong atoms could be distorted. Indices taken from generated structures (e.g.
-  ``Distortions.defects_dict`` or ``Unperturbed`` POSCARs) will now select different atoms for such
-  reordered defects. ``distorted_atoms`` for ``Distortions()`` are unchanged.
-- ``identify_defect`` (used by ``Distortions.from_structures()`` and the CLI) fixes:
-    - ``defect_index=0`` is no longer ignored (also in ``snb-generate_all`` config files), and a
-      user-specified ``defect_index`` / ``defect_coords`` for a substituent displaced from its bulk
-      site no longer crashes.
-    - Fix ``UnboundLocalError`` when both ``defect_coords`` and ``defect_index`` are given and the
-      index differs from auto site-matching.
-    - Auto site-matching now works for structures decorated with fractional oxidation states or spin
-      (e.g. ``Fe2.67+`` or ``Cd2+,spin=0``), including a decorated defect structure with an
-      undecorated bulk.
-    - A user-specified ``oxi_state`` is no longer replaced by ``"Undetermined"``, and the input bulk
-      structure is no longer modified.
-- Fix ``snb-generate_all`` crashing when a config file sets ``defect_index`` / ``defect_coords``, but
-  not charges, for a defect.
-- Fix site index 0 being treated as unset in verbose dimer distortions (giving a ``TypeError``) and
-  in ``analysis.get_site_magnetizations``.
-- Fix file writing with an absolute ``output_path``, which created a stray folder tree in the current
-  directory (and failed for non-``VASP`` codes).
-- User CASTEP ``.param`` files written by ``ase`` (e.g. by a previous ``ShakeNBreak`` run) no longer
-  redirect the generated files to their stale ``# ASE_INTERFACE _directory``.
-- BOM-prefixed (e.g. from Windows editors) or non-UTF-8 (locale-encoded) Quantum Espresso, FHI-aims
-  and CASTEP input files are now read correctly.
-- Fix ``UnicodeEncodeError`` with redirected/piped output or a non-UTF-8 locale (e.g.
-  ``snb-generate -v > log.txt`` on Windows), and wrong ``snb-mag -v`` output / exit status. Printed
-  units are now ASCII (``Angstrom``, ``mu_B``), so output works with any console encoding.
-- Fix plots omitting the data point for a lone bond distortion (i.e. when it is the only
-  non-imported distortion of that charge state).
-- Ship ``Montserrat-Bold.ttf`` alongside ``Montserrat-Regular.ttf``, so bold text (e.g. ``doped``
-  plot titles) renders in Montserrat Bold rather than falling back to Regular. The custom-font
-  install check is now per font file, so existing installs also pick up new fonts, and plotting with
-  a read-only ``matplotlib`` install no longer rebuilds the font cache on every plot.
-- Print the actual ``padding`` value in the ``Distortions.from_structures()`` charge-state message.
-- Fix sorting of distortions in ``compare_struct_to_distortions()`` (and thus
-  ``get_energy_lowering_distortions()``) with ``pandas`` v3.
-- Fix ``plot_datasets()`` with more than 10 datasets on ``matplotlib`` v3.11 (by @yarrrly).
+  previously ignored or crashing) as well as a list of indices. In ``Distortions.from_structures()``,
+  the indices now refer to the input defect structures and are matched to the generated defect
+  supercells, which can have a different site order (e.g. interstitials are moved to index 0), so
+  previously the wrong atoms could be distorted. ``distorted_atoms`` for ``Distortions()`` are
+  unchanged.
+- Ship ``Montserrat-Bold.ttf``, so bold text (e.g. ``doped`` plot titles) renders in Montserrat Bold.
+- Fix ``plot_datasets()`` with more than 10 datasets on ``matplotlib`` v3.11 (by @yarrrly), and
+  sorting of distortions in ``compare_struct_to_distortions()`` with ``pandas`` v3.
 - Restrict to ``doped`` < 4 (``doped`` v4 will require a later ``ShakeNBreak`` version).
+- Miscellaneous robustness updates, mostly for non-``VASP`` codes (output parsing, input files),
+  ``identify_defect`` (e.g. ``defect_index=0``) and the CLI.
 
 
 v3.4.4
