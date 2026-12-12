@@ -67,10 +67,7 @@ setup(
             "pycairo",
         ],
     },
-    # Specify any non-python files to be distributed with the package
-    package_data={
-        "shakenbreak": ["shakenbreak/*"],
-    },
+    # Non-python files (fonts, style sheet, input files) are included via MANIFEST.in:
     include_package_data=True,
     zip_safe=False,
     entry_points={
