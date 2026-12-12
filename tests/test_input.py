@@ -11,6 +11,7 @@ import warnings
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 from ase.build import bulk, make_supercell
 from ase.io import read
 from doped.generation import get_defect_name_from_entry
@@ -2397,6 +2398,11 @@ class InputTestCase(unittest.TestCase):
         dist = input.Distortions(self.cdte_doped_reduced_defect_gen, bond_distortions=[-0.4], stdev=0)
         self._check_distortions_centred_on_defect(dist)
 
+    def test_nearest_site_missing_element(self):
+        """A mismatched defect supercell must not silently select site zero."""
+        with pytest.raises(ValueError, match="No Zn sites found"):
+            input._get_nearest_site_index(self.CdTe_bulk_struc, [0, 0, 0], "Zn")
+
     def test_distortions_non_diagonal_sc_without_sc_defect_frac_coords(self):
         """
         Test defect site determination and bond distortions for ``DefectEntry``s without
@@ -3704,6 +3710,15 @@ class InputTestCase(unittest.TestCase):
         displaced (e.g. distorted or relaxed) input sites.
         """
         te_nn_indices = [53, 61]  # 2 of the 4 Te NNs (2.71 Å) of the Cd_i (index 64) in Int_Cd_2_struc
+        indices = {"Cd_i_C3v_Cd2.71": te_nn_indices, "v_Cd_Td_Te2.83": [32, 41]}
+        dist = input.Distortions.from_structures(
+            [self.V_Cd_struc, (self.Int_Cd_2_struc, 64)],
+            bulk=self.CdTe_bulk_struc,
+            distorted_atoms=indices,
+        )
+        assert dist.distorted_atoms == {"Cd_i_C3v_Cd2.71": [54, 62], "v_Cd_Td_Te2.83": [32, 41]}
+        assert indices["Cd_i_C3v_Cd2.71"] == [53, 61]
+
         for distorted_atoms in [te_nn_indices, {"Cd_i_C3v_Cd2.71": te_nn_indices}]:
             dist = input.Distortions.from_structures(
                 [self.Int_Cd_2_struc],
