@@ -374,7 +374,7 @@ def analyse_structure(
 
     defect_site = distortion_metadata["defects"][defect_name_without_charge].get(
         "defect_site_index"
-    )  # VASP indexing (starts counting from 1)
+    )  # zero-based index in the sorted structure
     if defect_site is None:  # for vacancies, get fractional coordinates
         defect_frac_coords = distortion_metadata["defects"][defect_name_without_charge]["unique_site"]
         return analyse_defect_site(structure, name=defect_species, vac_site=defect_frac_coords)
