@@ -1115,6 +1115,10 @@ class InputTestCase(unittest.TestCase):
                 "vac_1_Cd_0",
                 distorted_defect_dict=V_Cd_charged_defect_dict,
             )
+        # ROPT written as plain floats, as some pymatgen(-core) versions misparse "2*1e-3" / "1e-3 1e-3":
+        with open("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR") as f:
+            assert "ROPT = 0.001 0.001\n" in f.read()
+        assert Incar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")["ROPT"] == [1e-3] * 2
         V_Cd_POSCAR = self._check_V_Cd_rattled_poscar("vac_1_Cd_0/Bond_Distortion_-50.0%")
         kpoints = Kpoints.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/KPOINTS")
         assert kpoints.kpts == [(1, 1, 1)]
