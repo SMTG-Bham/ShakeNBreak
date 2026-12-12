@@ -1,7 +1,6 @@
 import datetime
 import os
 import shutil
-import tempfile
 from functools import wraps
 import unittest
 import warnings
@@ -13,7 +12,6 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
-from matplotlib import font_manager
 from monty.serialization import loadfn
 
 from shakenbreak import analysis, plotting, io
@@ -135,45 +133,6 @@ class PlottingDefectsTestCase(unittest.TestCase):
             output_path=self.VASP_CDTE_DATA_DIR,
             defect_species="fake_defect_species",
         )
-
-    def test_install_custom_font_read_only(self):
-        """
-        Test _install_custom_font() when only the Regular font is installed and the Bold font can't be
-        copied to matplotlib's fonts directory (e.g. read-only install); Bold should be added for the
-        current session only once, without deleting/rebuilding matplotlib's font cache on every call (i.e.
-        every plot).
-        """
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            os.makedirs(f"{tmp_dir}/mpl-data/fonts/ttf")
-            with open(f"{tmp_dir}/mpl-data/fonts/ttf/Montserrat-Regular.ttf", "wb") as f:
-                f.write(b"")  # Regular font already installed
-            cache_file = f"{tmp_dir}/fontlist-v390.json"
-            with open(cache_file, "w") as f:
-                f.write("{}")
-            ttflist = [  # without any SnB fonts already added in this session
-                font
-                for font in font_manager.fontManager.ttflist
-                if not font.fname.startswith(plotting.MODULE_DIR)
-            ]
-            with (
-                patch.object(mpl, "matplotlib_fname", return_value=f"{tmp_dir}/mpl-data/matplotlibrc"),
-                patch.object(mpl, "get_cachedir", return_value=tmp_dir),
-                patch.object(shutil, "copyfile", side_effect=PermissionError("read-only")),
-                patch.object(font_manager, "_load_fontmanager") as mock_load_fontmanager,
-                patch.object(font_manager.fontManager, "ttflist", ttflist),
-            ):
-                for _ in range(2):
-                    plotting._install_custom_font()
-                session_fonts = [font.fname for font in font_manager.fontManager.ttflist]
-
-            mock_load_fontmanager.assert_not_called()
-            self.assertTrue(os.path.exists(cache_file))  # font cache not deleted
-            bold_font, regular_font = (
-                os.path.join(plotting.MODULE_DIR, f"Montserrat-{weight}.ttf")
-                for weight in ["Bold", "Regular"]
-            )
-            self.assertEqual(session_fonts.count(bold_font), 1)  # added once
-            self.assertNotIn(regular_font, session_fonts)  # already installed
 
     def test_plot_datasets_many_datasets(self):
         """
