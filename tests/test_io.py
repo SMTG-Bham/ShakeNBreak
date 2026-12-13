@@ -220,7 +220,10 @@ class IoTestCase(unittest.TestCase):
                     if new_output.endswith("_bin")
                     else f"No energy found in {tmp}/vac_1_Cd_0/Bond_Distortion_-30.0%/{new_output}"
                 )
-                assert any(expected_warning in str(warning.message) for warning in w)
+                assert any(  # "/" separators, as the CP2K output path is joined with ``os.path.join``
+                    expected_warning.replace("\\", "/") in str(warning.message).replace("\\", "/")
+                    for warning in w
+                )
 
     def test_parse_castep_energies(self):
         """

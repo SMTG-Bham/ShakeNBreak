@@ -3733,7 +3733,7 @@ class InputTestCase(unittest.TestCase):
                     stdev=0,
                     distorted_atoms=distorted_atoms,
                 )
-            assert any("more than 2 Å away" in str(warning.message) for warning in w) == far_sites_warning
+            assert any("Large site displacement" in str(warn.message) for warn in w) == far_sites_warning
             return dist, next(iter(dist.distorted_atoms.values()))
 
         for shift, far_sites_warning in [(0.1, False), (0.2, True)]:  # 1.3 / 2.6 Å from the bulk site
@@ -3765,9 +3765,6 @@ class InputTestCase(unittest.TestCase):
             distorted = structures["distortions"]["Bond_Distortion_-30.0%"]
             moved = [i for i, site in enumerate(distorted) if site.distance(unperturbed[i]) > 1e-3]
             assert moved == [32, 41]
-
-        with pytest.raises(ValueError, match="have different compositions"):
-            input._get_site_mapping(self.V_Cd_struc, self.CdTe_bulk_struc)
 
     def test_local_rattle(
         self,

@@ -24,7 +24,7 @@ from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeou
 from doped.generation import DefectsGenerator, name_defect_entries
 from doped.utils import _ignore_pmg_warnings
 from doped.utils.efficiency import StructureMatcher_scan_stol
-from doped.utils.parsing import guess_defect_type_from_composition_diff
+from doped.utils.parsing import get_site_mappings, guess_defect_type_from_composition_diff
 from doped.vasp import DefectDictSet  # TODO: Update after doped.io refactor (& doped.vasp usage in tests)
 from monty.json import MontyDecoder
 from monty.serialization import dumpfn, loadfn
@@ -36,7 +36,6 @@ from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.cp2k.inputs import Cp2kInput
 from pymatgen.io.vasp.inputs import Kpoints
 from pymatgen.io.vasp.sets import BadInputSetWarning
-from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from shakenbreak.analysis import _get_distortion_filename
@@ -526,32 +525,6 @@ def _get_nearest_site_index(structure: Structure, frac_coords, element: str) -> 
         raise ValueError(f"No {element} sites found in the defect supercell ({structure.formula}).")
     dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords[list(indices)])[0]
     return indices[np.argmin(dists)]
-
-
-def _get_site_mapping(input_structure: Structure, structure: Structure) -> np.ndarray:
-    """
-    Get the indices of the sites in ``structure`` matching each site in
-    ``input_structure``, as the one-to-one assignment of same-element sites
-    with the minimum total (periodic) distance, so that displaced (e.g.
-    relaxed or distorted) sites are still matched.
-    """
-    if input_structure.composition.element_composition != structure.composition.element_composition:
-        raise ValueError(
-            f"The input defect structure ({input_structure.composition.formula}) and the generated defect "
-            f"supercell ({structure.composition.formula}) have different compositions, so their sites "
-            f"cannot be matched."
-        )
-    mapping = np.zeros(len(input_structure), dtype=int)
-    for element in input_structure.symbol_set:
-        input_indices = list(input_structure.indices_from_symbol(element))
-        indices = list(structure.indices_from_symbol(element))
-        _, cols = linear_sum_assignment(  # rows = range(len(input_indices)), as square matrix
-            structure.lattice.get_all_distances(
-                input_structure.frac_coords[input_indices], structure.frac_coords[indices]
-            )
-        )
-        mapping[input_indices] = np.array(indices)[cols]
-    return mapping
 
 
 def _get_defect_entry_from_defect(
@@ -3208,19 +3181,10 @@ class Distortions:
                 sc_structure = entries[0].sc_entry.structure
                 input_structure = next(original for sc, original in structure_pairs if sc == sc_structure)
                 indices = [int(i) for i in distorted_atoms[defect_name]]
-                mapped = _get_site_mapping(input_structure, sc_structure)[indices].tolist()
-                distorted_atoms[defect_name] = mapped
-                if far_sites := {
-                    i: j
-                    for i, j in zip(indices, mapped, strict=True)
-                    if input_structure[i].distance(sc_structure[j]) > 2
-                }:
-                    warnings.warn(
-                        f"`distorted_atoms` sites for {defect_name} were matched to sites more than 2 Å "
-                        f"away in the generated defect supercell ({{input structure index: generated "
-                        f"supercell index}}: {far_sites}). Please check the `distorted_atoms` indices "
-                        f"(which should refer to the input defect structure)."
-                    )
+                site_mappings = sorted(  # (distance, input index, supercell index), by input index
+                    get_site_mappings(input_structure, sc_structure), key=lambda mapping: mapping[1]
+                )  # warns if any matched sites are > 2 Å apart
+                distorted_atoms[defect_name] = [site_mappings[i][2] for i in indices]
 
         return cls(
             defect_entries=defects_dict,

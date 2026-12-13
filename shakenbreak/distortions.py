@@ -345,6 +345,7 @@ def get_dimer_bond_length(
             The estimated dimer bond length between the two species.
     """
     with warnings.catch_warnings(record=True) as w:
+        warnings.filterwarnings("always", message="No order")  # ensure recorded, even with user filters
         pmg_bond_length = None
         with contextlib.suppress(TypeError):
             pmg_bond_length = get_bond_length(species_1, species_2)

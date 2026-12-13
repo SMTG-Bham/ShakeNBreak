@@ -8,7 +8,7 @@ with open("README.md", encoding="utf-8") as file:
 
 setup(
     name="shakenbreak",
-    version="3.4.5",
+    version="3.5.0",
     description="Generate and analyse distorted defect structures, to identify ground-state and "
     "metastable defect configurations.",
     long_description=long_description,

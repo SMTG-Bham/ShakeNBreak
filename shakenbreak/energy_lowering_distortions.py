@@ -14,7 +14,7 @@ from doped.utils.plotting import format_defect_name
 from pymatgen.core.structure import Structure
 
 from shakenbreak import analysis
-from shakenbreak.io import parse_energies, parse_structure
+from shakenbreak.io import _read_input_file_lines, parse_energies, parse_structure
 
 
 def _format_distortion_directory_name(
@@ -995,8 +995,9 @@ def _copy_espresso_files(
         # Parse input parameters from file and update structural info with
         # new distorted structure
         # ase/pymatgen dont support this
-        with open(f"{output_path}/{defect_species}/Unperturbed/{input_filename}", encoding="utf-8") as f:
-            params = f.read()  # Read input parameters
+        params = "".join(  # Read input parameters
+            _read_input_file_lines(f"{output_path}/{defect_species}/Unperturbed/{input_filename}")
+        )
         # Write distorted structure in QE format, to then update input file
         atoms = distorted_structure.to_ase_atoms()
         ase_write(
@@ -1021,11 +1022,11 @@ def _copy_espresso_files(
                 subfolders_with_input_files.append(subfolder)
                 break
         if len(subfolders_with_input_files) > 0:
-            with open(
-                f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}",
-                encoding="utf-8",
-            ) as f:
-                params = f.read()  # Read input parameters
+            params = "".join(  # Read input parameters
+                _read_input_file_lines(
+                    f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}"
+                )
+            )
             # Write distorted structure in QE format, to then update input file
             atoms = distorted_structure.to_ase_atoms()
             ase_write(

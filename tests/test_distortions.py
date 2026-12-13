@@ -375,6 +375,11 @@ class DistortionTestCase(unittest.TestCase):
         assert np.isclose(distortions.get_dimer_bond_length("S", "S"), 2.06, rtol=0, atol=5e-8)
         assert np.isclose(distortions.get_dimer_bond_length("O", "N"), 1.51, rtol=0, atol=5e-8)
         assert np.isclose(distortions.get_dimer_bond_length("O", "S"), 1.57, rtol=0, atol=5e-8)
+        for ignore in [False, True]:  # no pymatgen Cd-Cd data -> covalent radii, even with user filters
+            with warnings.catch_warnings():
+                if ignore:
+                    warnings.simplefilter("ignore")  # e.g. ``python -W ignore`` (previously atomic radii)
+                assert np.isclose(distortions.get_dimer_bond_length("Cd", "Cd"), 2.88, rtol=0, atol=5e-8)
 
     def test_apply_dimer_distortion_custom_bond_length(self):
         """Test apply_dimer_distortion function."""
