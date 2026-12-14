@@ -292,7 +292,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.25 Å" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.25 \u00c5" in result.output
         )
         defect_name = "v_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -357,7 +357,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 Å" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
         )
         assert f"Defect: {defect_name}" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -374,8 +374,8 @@ class CLITestCase(unittest.TestCase):
             "%Y-%m-%d-%H"
         )  # keep copy of old metadata file
         assert (  # warning and renaming old metadata file as rattle settings differ
-            "There is a previous version of ./distortion_metadata.json with differences to the "
-            "current `distortion_metadata`. Will rename old metadata file to "
+            f"There is a previous version of {os.path.join('.', 'distortion_metadata.json')} with "
+            f"differences to the current `distortion_metadata`. Will rename old metadata file to "
             f"distortion_metadata_{current_datetime_wo_minutes}"
             # skipping minutes comparison in case this changes between test and check
             in result.output
@@ -384,9 +384,9 @@ class CLITestCase(unittest.TestCase):
         assert os.path.exists("distortion_metadata.json")
         assert any(f"distortion_metadata_{current_datetime_wo_minutes}" in i for i in os.listdir("."))
         assert (
-            "Previous and new metadata show different distortion parameters for v_Cd_Td_Te2.83 in charge"
-            " 0. ./distortion_metadata.json will only show the new distortion parameters."
-            in [str(warning.message) for warning in w]
+            "Previous and new metadata show different distortion parameters for v_Cd_Td_Te2.83 in charge "
+            f"0. {os.path.join('.', 'distortion_metadata.json')} will only show the new distortion "
+            "parameters." in [str(warning.message) for warning in w]
         )
         # check distortion_metadata files:
         new_distortion_metadata = loadfn("distortion_metadata.json")
@@ -949,7 +949,7 @@ class CLITestCase(unittest.TestCase):
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 Å" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
         )
         defect_name = "Te_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -1123,7 +1123,7 @@ oxidation_states:
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.6', '-0.5', '-0.4',"
             " '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', 'Dimer (for"
-            " vacancies)']. Then, will rattle with a std dev of 0.28 Å" in result.output
+            " vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5" in result.output
         )
         defect_name = "v_Cd_Td_Te2.83"
         assert f"Defect: {defect_name}" in result.output
@@ -1168,7 +1168,7 @@ local_rattle: False
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', '0.0',"
-            " '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 Å"
+            " '0.25', '0.5', 'Dimer (for vacancies)']. Then, will rattle with a std dev of 0.28 \u00c5"
             in result.output
         )
         assert f"Defect: {defect_name}" in result.output
@@ -1255,7 +1255,7 @@ local_rattle: False
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['-0.5', '-0.25', '0.0',"
-            " '0.25', '0.5']. Then, will rattle with a std dev of 0.25 Å" in result.output
+            " '0.25', '0.5']. Then, will rattle with a std dev of 0.25 \u00c5" in result.output
         )
         assert "Defect: Wally_McDoodle" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -1387,6 +1387,18 @@ nonsense_key: nonsense_value"""
         )
         self.tearDown()
 
+    def test_snb_generate_all_decorated_bulk(self):
+        """Test that ``generate_all`` uses the oxidation states of a decorated bulk, like ``generate``."""
+        os.mkdir("pesky_defects")
+        shutil.copyfile(f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR", "pesky_defects/v_Cd_POSCAR")
+        bulk = Structure.from_file(f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR")
+        bulk.add_oxidation_state_by_element({"Cd": 1, "Te": -1})
+        bulk.to(filename="v_Cd_bulk.json")
+        result = self._run_cli(["generate_all", "-d", "pesky_defects/", "-b", "v_Cd_bulk.json"])[0]
+        assert result.exit_code == 0
+        defect = loadfn("SnB_generate_all_defects_dict.json")["v_Cd_Td_Te2.83"][0].defect
+        assert defect.oxi_state == -1  # from Cd+ in the bulk file (-2 if oxidation states are re-guessed)
+
     def test_snb_generate_all(self):
         """Test generate_all() function."""
         # Test parsing defects from folders with non-standard names and default charge states
@@ -1431,7 +1443,7 @@ POTCAR:
         assert "Oxidation states were not explicitly set" in result.output
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, will rattle"
-            " with a std dev of 0.25 Å" in result.output
+            " with a std dev of 0.25 \u00c5" in result.output
         )
         assert f"Defect: {defect_name}" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
@@ -1664,7 +1676,7 @@ POTCAR:
         )  # Defect name not parsed from config
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 Å"
+            "will rattle with a std dev of 0.28 \u00c5"
             in result.output  # test auto-determined stdev and bond length
         )
         # Only neutral charge state
@@ -1722,7 +1734,7 @@ POTCAR:
         )  # Defect name not parsed from config
         assert (
             "Applying ShakeNBreak... Will apply the following bond distortions: ['0.3']. Then, "
-            "will rattle with a std dev of 0.28 Å"
+            "will rattle with a std dev of 0.28 \u00c5"
             in result.output  # test auto-determined stdev and bond length
         )
         assert (
@@ -1780,6 +1792,7 @@ POTCAR:
         assert not os.path.exists(f"{defect_name}_+5")
         assert not os.path.exists(f"{defect_name}_-7")
 
+    @unittest.skipIf(os.name == "nt", "snb-run requires bash")
     def test_run(self):
         """Test snb-run function."""
         os.chdir(self.VASP_TIO2_DATA_DIR)
@@ -2540,6 +2553,9 @@ Chosen VASP error message: {error_string}
         _parse_v_Ti_and_check_output()
         print("Testing snb-parse, -v")
         _parse_v_Ti_and_check_output(verbose=True)
+        print("Testing snb-parse with trailing slash")  # e.g. from tab-completion
+        result, _, _, _ = self._run_cli(["parse", "-d", f"{defect}/", "-p", self.EXAMPLE_RESULTS])
+        assert result.exit_code == 0
 
         [
             os.remove(f"{self.EXAMPLE_RESULTS}/{defect}/{file}")
@@ -3047,7 +3063,7 @@ Chosen VASP error message: {error_string}
         )
         assert "Comparing structures to Unperturbed..." in result.output
         assert f"Saved results to {self.EXAMPLE_RESULTS}/{defect}/{defect}.csv" in result.output
-        with open(f"{self.EXAMPLE_RESULTS}/{defect}/{defect}.csv") as f:
+        with open(f"{self.EXAMPLE_RESULTS}/{defect}/{defect}.csv", encoding="utf-8") as f:
             file = f.read()
         csv_content = (
             ",Bond Distortion,Σ{Displacements} (Å),Max Distance (Å),Δ Energy (eV)\n"
@@ -3126,7 +3142,9 @@ Chosen VASP error message: {error_string}
             f"Saved results to {self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv"
             in result.output
         )
-        with open(f"{self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv") as f:
+        with open(
+            f"{self.EXAMPLE_RESULTS}/{defect}_defect_folder/{defect}/{defect}.csv", encoding="utf-8"
+        ) as f:
             file = f.read()
         csv_content = (
             ",Bond Distortion,Σ{Displacements} (Å),Max Distance (Å),Δ Energy (eV)\n"
@@ -3152,7 +3170,8 @@ Chosen VASP error message: {error_string}
             str(warning.message) == "No output file in Bond_Distortion_10.0% directory" for warning in w
         )
         assert "Comparing structures to Unperturbed..." in result.output
-        assert f"Saved results to {os.path.join(os.getcwd(), defect_name)}.csv" in result.output
+        csv_path = f"{os.path.dirname(os.getcwd())}/{defect_name}/{defect_name}.csv"  # as printed by CLI
+        assert f"Saved results to {csv_path}" in result.output
         assert os.path.exists(f"{defect_name}.csv")
         assert os.path.exists(f"{defect_name}.yaml")
         os.remove(f"{defect_name}.csv")
@@ -3162,6 +3181,7 @@ Chosen VASP error message: {error_string}
         # Test no exception when run with no arguments in top-level folder
         os.chdir(self.EXAMPLE_RESULTS)
         result, _, _, _ = self._run_cli(["analyse"])
+        assert result.output.count("Saved results to") == result.output.count("\nAnalysing ")  # no repeats
         assert not any(os.path.exists(i) for i in os.listdir() if i.endswith((".csv", ".yaml")))
         assert os.path.exists("v_Ti_0/v_Ti_0.csv")  # parsed successfully
         os.chdir(file_path)
@@ -3592,8 +3612,8 @@ Chosen VASP error message: {error_string}
         result, _, _, _ = self._run_cli(["groundstate"])
         assert os.path.exists("Groundstate/POSCAR")
         assert (
-            f"{defect}: Ground state structure (found with -0.55 distortion) saved to"
-            f" {self.VASP_CDTE_DATA_DIR}/{defect}/Groundstate/POSCAR" in result.output
+            f"{defect}: Ground state structure (found with -0.55 distortion) saved to "
+            f"{os.path.dirname(os.getcwd())}/{defect}/Groundstate/POSCAR" in result.output
         )
         gs_structure = Structure.from_file(f"{self.VASP_CDTE_DATA_DIR}/{defect}/Groundstate/POSCAR")
         assert gs_structure == self.V_Cd_minus0pt55_CONTCAR_struc
@@ -3723,13 +3743,13 @@ Chosen VASP error message: {error_string}
         result, _, _, _ = self._run_cli(
             ["mag", "-v", "-o", f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed/OUTCAR"],
         )
-        assert "Magnetisation is above threshold (>0.01 μB/atom)" in result.output
+        assert "Magnetisation is above threshold (>0.01 \u00b5B/atom)" in result.output
         assert result.exit_code == 1
 
         # test defaulting to current OUTCAR:
         os.chdir(f"{self.EXAMPLE_RESULTS}/v_Ti_0/Unperturbed")
         result, _, _, _ = self._run_cli(["mag", "-v"])
-        assert "Magnetisation is above threshold (>0.01 μB/atom)" in result.output
+        assert "Magnetisation is above threshold (>0.01 \u00b5B/atom)" in result.output
         assert result.exit_code == 1
 
         # test quiet output when no args set (no help message printed!)
@@ -3741,5 +3761,5 @@ Chosen VASP error message: {error_string}
         with open("INCAR", "w") as f:
             f.write("ISPIN = 2")
         result, _, _, _ = self._run_cli(["mag", "-v", "-t", "1"])
-        assert "Magnetisation is below threshold (<1.0 μB/atom)" in result.output
+        assert "Magnetisation is below threshold (<1.0 \u00b5B/atom)" in result.output
         assert result.exit_code == 0

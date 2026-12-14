@@ -247,7 +247,7 @@ def _sort_data(energies_file: str, verbose: bool = True, min_e_diff: float = 0.0
         warnings.warn(f"No distortion results parsed from {energies_file}")
 
     energy_diff, gs_distortion = get_gs_distortion(defect_energies_dict)
-    defect_name = energies_file.rsplit("/", maxsplit=1)[-1].split(".yaml", maxsplit=1)[0]
+    defect_name = os.path.basename(energies_file).split(".yaml", maxsplit=1)[0]
     if verbose:
         if energy_diff and float(energy_diff) < -min_e_diff:
             print(
@@ -325,7 +325,7 @@ def analyse_defect_site(
         for i in crystalNN.get_nn_info(struct, site_index)
     ]
     bond_length_df = pd.DataFrame(bond_lengths)
-    print("\nBond-lengths (in \u212b) to nearest neighbours: ")
+    print("\nBond-lengths (in \u00c5) to nearest neighbours: ")
     if _isipython():
         display(bond_length_df)
         print()  # spacing
@@ -350,7 +350,9 @@ def analyse_structure(
         defect_species (:obj:`str`):
             Defect name including charge (e.g. 'vac_1_Cd_0')
         structure (:obj:`~pymatgen.core.structure.Structure`):
-            Defect structure to analyse
+            Defect structure to analyse, with sites in sorted order (i.e.
+            ``Structure.get_sorted_structure()``), as for structures parsed by
+            ``ShakeNBreak``.
         output_path (:obj:`str`):
             Path to directory containing ``distortion_metadata.json``
             (Default: '.', current directory)
@@ -374,7 +376,7 @@ def analyse_structure(
 
     defect_site = distortion_metadata["defects"][defect_name_without_charge].get(
         "defect_site_index"
-    )  # VASP indexing (starts counting from 1)
+    )  # 0-indexed, for the sorted structure (as written to VASP files / parsed by SnB)
     if defect_site is None:  # for vacancies, get fractional coordinates
         defect_frac_coords = distortion_metadata["defects"][defect_name_without_charge]["unique_site"]
         return analyse_defect_site(structure, name=defect_species, vac_site=defect_frac_coords)
@@ -1030,7 +1032,7 @@ def get_site_magnetizations(
     defect_site_coords = None
     if isinstance(defect_site, (list, np.ndarray)):
         defect_site_coords = defect_site
-    elif not defect_site and os.path.exists(f"{output_path}/distortion_metadata.json"):
+    elif defect_site is None and os.path.exists(f"{output_path}/distortion_metadata.json"):
         # look for defect site, in order to include the distance between sites with significant
         # magnetization and the defect
         with open(f"{output_path}/distortion_metadata.json") as f:
@@ -1044,7 +1046,6 @@ def get_site_magnetizations(
                     f"distance between defect and sites with significant "
                     f"magnetization."
                 )
-                defect_site = None
 
     for distortion in distortions:
         dist_label = _get_distortion_filename(distortion)  # get filename

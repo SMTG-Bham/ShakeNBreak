@@ -458,7 +458,7 @@ def _save_plot(
     # If plot already exists, rename to <defect>_<datetime>.<format>
     if os.path.exists(plot_filepath):
         current_datetime = dt.datetime.now().strftime("%Y-%m-%d-%H-%M")  # keep copy of old plot file
-        os.rename(
+        os.replace(
             plot_filepath,
             f"{os.path.join(defect_dir, defect_name)}_{current_datetime}.{save_format}",
         )
@@ -602,7 +602,7 @@ def _get_line_colors(number_of_colors: int) -> list:
 
     # otherwise use colormap
     return list(
-        mpl.cm.get_cmap("viridis", number_of_colors + 1).colors
+        mpl.colormaps["viridis"].resampled(number_of_colors + 1).colors
     )  # +1 to avoid yellow color (which is at the end of the colormap)
 
 

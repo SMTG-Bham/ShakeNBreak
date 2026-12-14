@@ -17,18 +17,19 @@ from ase import io
 from ase.calculators.aims import Aims, AimsProfile, AimsTemplate
 from ase.calculators.castep import Castep
 from ase.calculators.espresso import EspressoProfile, EspressoTemplate
+from ase.io.castep import read_param
 from doped.core import Defect, DefectEntry, guess_and_set_oxi_states_with_timeout, most_common_oxi
 from doped.generation import DefectsGenerator, name_defect_entries
 from doped.io.vasp.inputs import DefectDictSet
+from doped.parsing import defect_site_from_structures
 from doped.utils import _ignore_pmg_warnings
 from doped.utils.efficiency import StructureMatcher_scan_stol
-from doped.utils.mappings import get_defect_type_and_composition_diff, get_defect_type_and_site_indices
+from doped.utils.mappings import guess_defect_type_from_composition_diff
 from monty.json import MontyDecoder
 from monty.serialization import dumpfn, loadfn
 from pymatgen.analysis.defects import thermo
-from pymatgen.analysis.defects.supercells import get_sc_fromstruct
 from pymatgen.core.entries import ComputedStructureEntry
-from pymatgen.core.structure import Composition, PeriodicSite, Structure
+from pymatgen.core.structure import PeriodicSite, Structure
 from pymatgen.core.structure_matcher import ElementComparator
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.cp2k.inputs import Cp2kInput
@@ -70,16 +71,6 @@ def bold_print(string: str) -> None:
     print("\033[1m" + string + "\033[0m")
 
 
-def _create_folder(folder_name: str) -> None:
-    """Creates a folder at ``./folder_name`` if it doesn't already exist."""
-    path = os.getcwd()
-    if not os.path.isdir(f"{path}/{folder_name}"):
-        try:
-            os.makedirs(f"{path}/{folder_name}", exist_ok=True)
-        except OSError:
-            print(f"Creation of the directory {path} failed")
-
-
 def _write_distortion_metadata(
     new_metadata: dict,
     filename: str = "distortion_metadata.json",
@@ -110,6 +101,7 @@ def _write_distortion_metadata(
     """
     filepath = os.path.join(output_path, filename)
     if os.path.exists(filepath):
+        current_datetime = dt.datetime.now().strftime("%Y-%m-%d-%H-%M")  # for renaming old metadata file
         try:
             old_metadata = loadfn(os.path.join(output_path, "distortion_metadata.json"))
             if old_metadata:  # convert charge keys back to integers (converted to strings when saved to /
@@ -124,10 +116,6 @@ def _write_distortion_metadata(
                     }
 
             if old_metadata and old_metadata != new_metadata:
-                current_datetime = dt.datetime.now().strftime(
-                    "%Y-%m-%d-%H-%M"
-                )  # current time for renaming old metadata file
-
                 # if new/old metadata are subsets of one another, then combine quietly and don't write
                 # new file:
                 are_subsets = new_metadata["distortion_parameters"] == old_metadata[
@@ -181,7 +169,7 @@ def _write_distortion_metadata(
                         f"`distortion_metadata`. Will rename old metadata file to "
                         f"distortion_metadata_{current_datetime}.json"
                     )
-                    os.rename(
+                    os.replace(
                         filepath,
                         os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
                     )
@@ -273,10 +261,11 @@ def _write_distortion_metadata(
                             defect
                         ]  # else add new entry
         except KeyError:
-            os.rename(  # ensure previous file saved over, even if subset
-                filepath,
-                os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
-            )
+            if os.path.exists(filepath):  # ensure previous file saved over (if not already renamed)
+                os.replace(
+                    filepath,
+                    os.path.join(output_path, f"distortion_metadata_{current_datetime}.json"),
+                )
             warnings.warn(
                 f"There was a problem when combining old and new metadata files! Will only write "
                 f"new metadata to {filepath}."
@@ -288,6 +277,7 @@ def _create_vasp_input(
     defect_name: str,
     distorted_defect_dict: dict,
     user_incar_settings: dict | None = None,
+    user_kpoints_settings: dict | Kpoints | None = None,
     user_potcar_functional: str | None = "PBE",
     user_potcar_settings: dict | None = None,
     output_path: str = ".",
@@ -302,8 +292,13 @@ def _create_vasp_input(
         distorted_defect_dict (:obj:`dict`):
             Dictionary with the distorted structures of charged defect
         user_incar_settings (:obj:`dict`):
-            Dictionary of user VASP INCAR settings, to overwrite/update the
-            ``doped`` defaults.
+            Dictionary of user ``VASP`` ``INCAR`` settings, to overwrite/update
+            the ``doped`` defaults.
+        user_kpoints_settings (dict or Kpoints):
+            Dictionary of user ``KPOINTS`` settings (e.g.
+            ``{"reciprocal_density": 64}``) or a ``pymatgen`` ``Kpoints``
+            object. If not set (default), Γ-only ``KPOINTS`` are used, unless
+            ``KSPACING`` is set in ``user_incar_settings``.
         user_potcar_functional (str):
             POTCAR functional to use. Default is "PBE" and if this fails,
             tries "PBE_52", then "PBE_54".
@@ -447,7 +442,7 @@ def _create_vasp_input(
                 )
             defect_name = new_current_dir_name
 
-    _create_folder(os.path.join(output_path, defect_name))
+    os.makedirs(os.path.join(output_path, defect_name), exist_ok=True)
 
     potcar_settings = copy.deepcopy(default_potcar_dict)["POTCAR"]
     potcar_settings.update(user_potcar_settings or {})
@@ -458,16 +453,18 @@ def _create_vasp_input(
     num_elements = len(single_defect_dict["Defect Structure"].composition.elements)
     incar_settings.update({"ROPT": f"{num_elements}*1e-3"})
 
+    if not user_kpoints_settings and incar_settings.get("KSPACING") is None:
+        user_kpoints_settings = Kpoints.from_dict(
+            {"comment": "Γ-only KPOINTS from ShakeNBreak", "generation_style": "Gamma"}
+        )
+    elif user_kpoints_settings and incar_settings.get("KSPACING") is not None:
+        warnings.warn("Both KSPACING and user_kpoints_settings are set. KSPACING will be ignored.")
+
     dds = DefectDictSet(  # create one DefectDictSet first, then just edit structure & comment for each
         single_defect_dict["Defect Structure"],
         charge_state=single_defect_dict["Charge State"],
         user_incar_settings=incar_settings,
-        user_kpoints_settings=Kpoints().from_dict(
-            {
-                "comment": "Γ-only KPOINTS from ShakeNBreak",
-                "generation_style": "Gamma",
-            }
-        ),
+        user_kpoints_settings=user_kpoints_settings,
         user_potcar_functional=user_potcar_functional,
         user_potcar_settings=potcar_settings,
         poscar_comment=None,
@@ -489,23 +486,6 @@ def _create_vasp_input(
         )
 
     return defect_name
-
-
-def _get_bulk_comp(defect_object) -> Composition:
-    """
-    Convenience function to determine the chemical composition of the bulk
-    structure for a given defect. Useful for auto-determing oxidation states.
-
-    Args:
-        defect_object (:obj:`Defect`):
-           doped.core.Defect object.
-
-    Returns:
-        Pymatgen Composition object for the bulk structure of the defect.
-    """
-    bulk_structure = defect_object.structure
-
-    return bulk_structure.composition
 
 
 def _get_bulk_defect_site(
@@ -534,30 +514,14 @@ def _get_bulk_defect_site(
     )
 
 
-def _get_defect_site(
-    defect_entry: DefectEntry,
-) -> PeriodicSite:
-    """Get defect site in the defect structure (e.g.
-    for a P substitution on Si, get the P substitution site).
+def _get_nearest_site_index(structure: Structure, frac_coords, element: str) -> int:
     """
-    try:
-        defect_frac_coords = defect_entry.sc_defect_frac_coords
-        if defect_frac_coords is None:
-            raise AttributeError
-    except AttributeError as e:
-        raise AttributeError(
-            "DefectEntry does not have a `sc_defect_frac_coords` attribute. "
-            "Try again setting the `defect_frac_coords` attribute when creating the DefectEntry."
-        ) from e
-
-    defect_species = defect_entry.defect.site.species
-
-    return PeriodicSite(
-        species=defect_species,
-        coords=defect_frac_coords,
-        coords_are_cartesian=False,
-        lattice=defect_entry.sc_entry.structure.lattice,
-    )
+    Get the index of the ``element`` site in ``structure`` nearest to
+    ``frac_coords``.
+    """
+    dists = structure.lattice.get_all_distances(frac_coords, structure.frac_coords)[0]
+    dists[[site.specie.symbol != element for site in structure]] = np.inf
+    return int(np.argmin(dists))
 
 
 def _get_defect_entry_from_defect(
@@ -738,30 +702,28 @@ def identify_defect(
             Fractional coordinates of the defect site in the supercell.
         defect_index (:obj:`int`):
             Index of the defect site in the supercell. For vacancies, this
-            should be the site index in the bulk structure, while for substitutions
-            and interstitials it should be the site index in the defect structure.
+            should be the site index in the bulk structure, while for
+            substitutions and interstitials it should be the site index in the
+            defect structure.
         oxi_state (:obj:`int`, :obj:`float`, :obj:`str`):
             Oxidation state of the defect site. If not provided, will be
-            automatically determined from the defect structure.
+            automatically determined by ``doped``, using the oxidation states
+            of ``bulk_structure`` if set (otherwise guessed).
 
     Returns: :obj:`Defect`
     """
-    # Note: Could replace much of the code in this function with the ``defect_from_structures`` /
-    # ``defect_and_info_from_structures`` functions from doped if we wanted, but works fine as is,
-    # and this would require a bit of work (handling of the defect index / coords inputs, using the
-    # supercell rather than primitive cell structures, for then creating the defect entries downstream etc)
+    # Note: doped's ``defect_from_structures`` / ``defect_and_info_from_structures`` aren't used here, as
+    # they return a primitive-cell ``Defect`` (SnB uses a supercell ``Defect``) and don't support
+    # user-specified sites (``defect_coords`` / ``defect_index``).
     # identify defect site, structural information, and create defect object:
-    try:
-        with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
-            warnings.filterwarnings("ignore", ".*parameter ordering")
-            defect_type, _comp_diff = get_defect_type_and_composition_diff(
-                defect_structure, bulk_structure
-            )
-    except RuntimeError as exc:
+    with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
+        warnings.filterwarnings("ignore", ".*parameter ordering")
+        defect_type = guess_defect_type_from_composition_diff(defect_structure, bulk_structure)
+    if defect_type == "complex":
         raise ValueError(
-            "Could not identify defect type from number of sites in structure: "
-            f"{len(bulk_structure)} in bulk vs. {len(defect_structure)} in defect?"
-        ) from exc
+            "Could not identify a point defect (complexes are not yet supported) from the bulk "
+            f"({bulk_structure.formula}) and defect ({defect_structure.formula}) compositions."
+        )
 
     # remove oxidation states before site-matching
     defect_struct = defect_structure.copy()  # copy to prevent overwriting original structures
@@ -769,26 +731,43 @@ def identify_defect(
     defect_struct.remove_oxidation_states()
     bulk_struct.remove_oxidation_states()
 
-    _bulk_oxi_states = False
+    # get bulk oxi states for the Defect (from which doped guesses the defect oxi state), using those of
+    # the input bulk if set, otherwise guessing them. One per element (averaged over sites, so
+    # mixed-valence site assignments don't break site symmetries), rounded to integers (e.g. Fe2.67+ in
+    # Fe3O4 -> Fe3+) to give integer defect oxi states:
+    bulk_oxi_states = None
     if oxi_state is None:
-        if all(hasattr(site.specie, "oxi_state") for site in bulk_struct.sites) and all(
-            isinstance(site.specie.oxi_state, (int, float)) for site in bulk_struct.sites
+        if all(
+            isinstance(getattr(site.specie, "oxi_state", None), (int, float)) for site in bulk_structure
         ):
-            _bulk_oxi_states = {el.symbol: el.oxi_state for el in bulk_struct.composition.elements}
-        else:  # try guessing bulk oxi states now, before Defect initialisation:
-            if bulk_struct_w_oxi := guess_and_set_oxi_states_with_timeout(
-                bulk_struct, break_early_if_expensive=True
-            ):
-                _bulk_oxi_states = {
-                    el.symbol: el.oxi_state for el in bulk_struct_w_oxi.composition.elements
-                }
+            bulk_w_oxi = bulk_structure
+        else:
+            bulk_w_oxi = guess_and_set_oxi_states_with_timeout(bulk_struct, break_early_if_expensive=True)
+        if bulk_w_oxi:
+            site_oxi_states = {el: [] for el in bulk_w_oxi.symbol_set}
+            for site in bulk_w_oxi:
+                site_oxi_states[site.specie.symbol].append(site.specie.oxi_state)
+            bulk_oxi_states = {el: round(sum(oxis) / len(oxis)) for el, oxis in site_oxi_states.items()}
+            if averaged := [  # mixed-valence and/or fractional oxi states, which the defect oxi state uses
+                f"{el}: {sorted({round(oxi, 2) for oxi in oxis})} -> {bulk_oxi_states[el]:+}"
+                for el, oxis in site_oxi_states.items()
+                if set(oxis) != {bulk_oxi_states[el]}
+                and defect_type != "interstitial"  # (bulk oxi states not used for interstitial oxi states)
+                and defect_struct.composition[el] != bulk_struct.composition[el]  # removed / added element
+            ]:
+                warnings.warn(
+                    f"Mixed-valence and/or fractional bulk oxidation states were averaged and rounded per "
+                    f"element ({', '.join(averaged)}) to determine the defect oxidation state (and thus "
+                    f"default charge states). If this is unreasonable, set the defect charge states "
+                    f"manually."
+                )
 
     bulk_site_index = None
     defect_site_index = None
 
-    if defect_type == "vacancy" and defect_index:  # defect_index should correspond to bulk struct
+    if defect_type == "vacancy" and defect_index is not None:  # defect_index should correspond to bulk
         bulk_site_index = defect_index
-    elif defect_index:  # defect_index should correspond to defect struct
+    elif defect_index is not None:  # defect_index should correspond to defect struct
         if defect_type == "interstitial":
             defect_site_index = defect_index
         if defect_type == "substitution":  # also want bulk site index for substitutions,
@@ -937,46 +916,29 @@ def identify_defect(
     try:
         with warnings.catch_warnings():  # TODO: Remove catch once doped v4.1 released
             warnings.filterwarnings("ignore", ".*parameter ordering")
-            _defect_type, missing_bulk_site_indices, additional_defect_site_indices = (
-                get_defect_type_and_site_indices(defect_structure, bulk_structure)
-            )
-            # TODO: Update to use missing_bulk_site_indices and additional_defect_site_indices to handle
-            #  defect complexes (e.g. like https://www.nature.com/articles/s41524-026-02192-w); for now
-            #  just taking first of each and assuming single point defect:
-            auto_matching_bulk_site_index = (
-                missing_bulk_site_indices[0] if missing_bulk_site_indices else None
-            )
-            auto_matching_defect_site_index = (
-                additional_defect_site_indices[0] if additional_defect_site_indices else None
-            )
+            # TODO: Update to handle defect complexes (e.g. like
+            #  https://www.nature.com/articles/s41524-026-02192-w); for now assuming single point defect
+            auto_matching = defect_site_from_structures(  # all info (with site indices) can be slow for...
+                defect_struct, bulk_struct, return_all_info=defect_type != "interstitial"
+            )  # ...interstitials (runs interstitial site generation), so only site returned for these
+        if defect_type == "interstitial":  # returned site is the interstitial site in defect_struct
+            auto_matching_defect_site_index = defect_struct.index(auto_matching)
+        else:
+            auto_matching_defect_site_index, auto_matching_bulk_site_index = auto_matching[3:5]
 
     except Exception as exc:
         # failed auto-site matching, rely on user input or raise error if no user input
         if defect_site_index is None and bulk_site_index is None:
             raise ValueError(failed_matching_error_message) from exc
 
-    if (
-        defect_site_index is None
-        and bulk_site_index is None
-        and auto_matching_bulk_site_index is None
-        and auto_matching_defect_site_index is None
-    ):
-        raise ValueError(failed_matching_error_message)
-
-    if (
-        defect_site_index is None
-        and bulk_site_index is None
-        and (auto_matching_defect_site_index is not None or auto_matching_bulk_site_index is not None)
-    ):
-        # user didn't specify coordinates or index, but auto site-matching found a defect site
-        if auto_matching_bulk_site_index is not None:
-            bulk_site_index = auto_matching_bulk_site_index
-        if auto_matching_defect_site_index is not None:
-            defect_site_index = auto_matching_defect_site_index
+    if defect_site_index is None and bulk_site_index is None:  # no user-specified site, use auto-matched
+        defect_site_index, bulk_site_index = auto_matching_defect_site_index, auto_matching_bulk_site_index
 
     if defect_type == "vacancy":
         defect_site = bulk_struct[bulk_site_index]
     elif defect_type == "substitution":
+        if bulk_site_index is None:  # not found near user-specified (displaced) site, use auto-matching
+            bulk_site_index = auto_matching_bulk_site_index
         defect_site_in_bulk = bulk_struct[bulk_site_index]
         defect_site = PeriodicSite(
             defect_struct[defect_site_index].specie,
@@ -1008,7 +970,7 @@ def identify_defect(
                     f" {site._frac_coords[1]:.3f}, {site._frac_coords[2]:.3f}]"
                 )
 
-            if defect_coords is not None:
+            if defect_index is None:
                 warnings.warn(
                     f"Note that specified coordinates {defect_coords} for (auto-determined)"
                     f" {defect_type} defect gave a match to defect site:"
@@ -1025,15 +987,18 @@ def identify_defect(
                     f"Will use user-specified site: {_site_info(defect_site)}."
                 )
 
-    if _bulk_oxi_states:
-        bulk_structure.add_oxidation_state_by_element(_bulk_oxi_states)
+    if bulk_oxi_states:
+        bulk_structure = bulk_structure.copy()  # don't modify input structure
+        bulk_structure.add_oxidation_state_by_element(bulk_oxi_states)
 
     for_monty_defect = {
         "@module": "doped.core",
         "@class": defect_type.capitalize(),
         "structure": bulk_structure,
         "site": defect_site,
-        "oxi_state": oxi_state if _bulk_oxi_states else "Undetermined",
+        "oxi_state": (  # None -> doped guesses from bulk oxi states
+            "Undetermined" if oxi_state is None and not bulk_oxi_states else oxi_state
+        ),
     }
     return MontyDecoder().process_decoded(for_monty_defect)
 
@@ -1170,19 +1135,14 @@ def _find_sc_defect_coords(defect_entry):
     frac_coords = defect_entry.sc_defect_frac_coords
     if frac_coords is None:
         defect_sc = defect_entry.sc_entry.structure
-        bulk_prim = defect_entry.defect.structure
-        sc_mat = get_sc_fromstruct(
-            bulk_prim,
-            min_atoms=len(defect_sc) - 3,  # 3 atom tolerance in case defect complex
-            max_atoms=len(defect_sc) + 3,
-            min_length=min(defect_sc.lattice.abc),
-            force_diagonal=False,
-        )
+        bulk_prim = defect_entry.defect.structure  # primitive or supercell, depending on Defect origin
+        sc_mat = np.rint(defect_sc.lattice.matrix @ np.linalg.inv(bulk_prim.lattice.matrix)).astype(int)
         bulk_sc = bulk_prim * sc_mat
         # Identify defect frac coords
         defect = identify_defect(
             defect_structure=defect_sc,
             bulk_structure=bulk_sc,
+            oxi_state=0,  # only the site is used here, so skip oxi state guessing (and its warnings)
         )
         frac_coords = defect.site.frac_coords
         defect_entry.sc_defect_frac_coords = frac_coords
@@ -1209,10 +1169,9 @@ def distort_and_rattle_defect_entry(
     unperturbed defect supercell structure of ``defect_entry`` using the
     ``distort_and_rattle()`` function from ``shakenbreak.distortions``.
 
-    The defect site is specified by either:
-
-        - fractional coordinates (for vacancies), or
-        - defect site index (for substitutions/interstitials).
+    The defect site is taken from ``defect_entry.sc_defect_frac_coords``; for
+    substitutions/interstitials, as the site of the defect element nearest to
+    these coordinates.
 
     Note that by default, rattling is not applied to the defect site or distorted
     neighbours, but to all other atoms in the supercell, however this can be
@@ -1333,10 +1292,10 @@ def distort_and_rattle_defect_entry(
             **mc_rattle_kwargs,
         )
 
-    defect_site_index = defect_object.defect_site_index  # defect_object indexing matches defect_structure
-
-    if defect_site_index is None:
-        raise ValueError("Defect lacks defect_site_index!")
+    # take the site of the defect element nearest ``sc_defect_frac_coords``:
+    defect_site_index = _get_nearest_site_index(
+        defect_structure, defect_entry.sc_defect_frac_coords, defect_object.site.specie.symbol
+    )
 
     return distort_and_rattle(
         structure=defect_structure,
@@ -1549,7 +1508,7 @@ class Distortions:
         bond_distortions: list | None = None,
         local_rattle: bool = False,
         distorted_elements: dict | None = None,
-        distorted_atoms: list | None = None,
+        distorted_atoms: dict | list | None = None,
         dimer_bond_length: float | None = None,
         **mc_rattle_kwargs,
     ):
@@ -1644,14 +1603,19 @@ class Distortions:
                 (e.g {'vac_1_Cd': ['Te']}). If None, the closest neighbours to
                 the defect are chosen.
                 (Default: None)
-            distorted_atoms (:obj:`list`):
+            distorted_atoms (:obj:`dict` or :obj:`list`):
                 Optional argument to specify the indices of the neighbouring
-                atoms to distort for each defect (with indices starting from 0,
-                matching python / ``pymatgen`` 0-indexing) for each defect, in
-                the form of a dictionary with format:
-                ``{'defect_name': [index_1, index_2, ...]}`` (e.g
-                ``{'vac_1_Cd': [0, 2]}``).
-                If None (default), the closest neighbours to the defect are chosen.
+                atoms to distort, in the defect supercell
+                (``DefectEntry.sc_entry.structure``; with indices starting from
+                0, matching python / ``pymatgen`` 0-indexing), as a dictionary
+                with format: ``{'defect_name': [index_1, index_2, ...]}`` (e.g
+                ``{'vac_1_Cd': [0, 2]}``), or a list of indices to use for all
+                defects. If None (default), or for defects not in the
+                dictionary, the closest neighbours to the defect are chosen.
+                Note that if this supercell is not sorted by electronegativity
+                (as ``doped``-generated supercells are), its site order differs
+                from that of the written (sorted) structure files and
+                ``distortion_metadata.json``.
             dimer_bond_length (:obj:`float`):
                 The bond length to set generated dimers in dimer distortions to,
                 in Å. If ``None`` (default), uses ``distortions.get_dimer_bond_length``
@@ -1795,6 +1759,12 @@ class Distortions:
                 f"or a list/dictionary of, or single, DefectEntry object(s). E.g.: [DefectEntry(), "
                 f"DefectEntry(), ...], or single DefectEntry, but got type {type(defect_entries)} "
                 f"instead. See `Distortions()` docstring!"
+            )
+
+        if isinstance(distorted_atoms, dict) and (unmatched := distorted_atoms.keys() - self.defects_dict):
+            warnings.warn(
+                f"Defect names {unmatched} in `distorted_atoms` do not match any of the input defects "
+                f"({list(self.defects_dict)}), so will be ignored."
             )
 
         list_of_defect_entries = next(iter(self.defects_dict.values()))
@@ -2068,7 +2038,7 @@ class Distortions:
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             f"{rounded_distortions}.",
-            f"Then, will rattle with a std dev of {stdev:.2f} \u212b \n",
+            f"Then, will rattle with a std dev of {stdev:.2f} \u00c5 \n",
         )
 
     def _get_bond_distortions(
@@ -2306,7 +2276,9 @@ class Distortions:
                         },
                     }}
 
-                and dictionary with distortion parameters for each defect.
+                and dictionary with distortion parameters for each defect
+                (in which atom indices refer to the sorted structures, as
+                written to ``VASP`` files / parsed by ``ShakeNBreak``).
         """
         if verbose is not False:  # medium level verbosity
             self._print_distortion_info(bond_distortions=self.bond_distortions, stdev=self.stdev)
@@ -2339,6 +2311,9 @@ class Distortions:
                 defect_name=defect_name,
                 distorted_elements=self.distorted_elements,
             )
+            distorted_atoms = self.distorted_atoms  # list of indices (for all defects), or...
+            if isinstance(distorted_atoms, dict):  # ...{defect_name: [indices]} (defaults if not listed)
+                distorted_atoms = distorted_atoms.get(defect_name)
             number_electrons = self._parse_number_electrons(
                 defect_name=defect_name,
                 oxidation_states=self.oxidation_states,
@@ -2374,7 +2349,7 @@ class Distortions:
                     local_rattle=self.local_rattle,
                     stdev=self.stdev,
                     distorted_element=distorted_element,
-                    distorted_atoms=self.distorted_atoms,
+                    distorted_atoms=distorted_atoms,
                     verbose=verbose is True,  # high level verbosity,
                     oxidation_states=self.oxidation_states,
                     dimer_bond_length=self.dimer_bond_length,
@@ -2404,21 +2379,20 @@ class Distortions:
                     "distortions": dict(defect_distorted_structures["distortions"].items()),
                 }
 
-                # Store distortion parameters/info in self.distortion_metadata
-                defect_site_index = defect_distorted_structures["distortion_parameters"].get(
-                    "defect_site_index"
-                )
-                distorted_atoms = defect_distorted_structures["distortion_parameters"].get(
-                    "distorted_atoms", None
-                )
+                # Store distortion parameters/info in self.distortion_metadata, with atom indices for the
+                # _sorted_ structure (as written to VASP files and parsed with ``io.parse_structure``):
+                unperturbed = defect_distorted_structures["Unperturbed"].sc_entry.structure
+                to_sorted = np.argsort(sorted(range(len(unperturbed)), key=unperturbed.__getitem__))
+                params = defect_distorted_structures["distortion_parameters"]
+                site_idx, dist_atoms = params.get("defect_site_index"), params.get("distorted_atoms")
                 self.distortion_metadata = self._update_distortion_metadata(
                     distortion_metadata=self.distortion_metadata,
                     defect_name=defect_name,
                     charge=charge,
                     num_nearest_neighbours=num_nearest_neighbours,
-                    distorted_atoms=distorted_atoms,
+                    distorted_atoms=dist_atoms and [[int(to_sorted[i]), el] for i, el in dist_atoms],
                     defect_type=defect_type,
-                    defect_site_index=defect_site_index,
+                    defect_site_index=None if site_idx is None else int(to_sorted[site_idx]),
                 )
 
         return distorted_defects_dict, self.distortion_metadata
@@ -2468,7 +2442,7 @@ class Distortions:
                 ):
                     sign = "+" if charge > 0 else ""
                     folder_path = f"{output_path}/{defect_name}_{sign}{charge}/{dist}"
-                    _create_folder(folder_path)
+                    os.makedirs(folder_path, exist_ok=True)
                     struct_folder_dict[folder_path] = (struct, charge) if include_charge_state else struct
 
         return struct_folder_dict
@@ -2476,6 +2450,7 @@ class Distortions:
     def write_vasp_files(
         self,
         user_incar_settings: dict | None = None,
+        user_kpoints_settings: dict | Kpoints | None = None,
         user_potcar_functional: str | None = "PBE",
         user_potcar_settings: dict | None = None,
         output_path: str = ".",
@@ -2483,7 +2458,7 @@ class Distortions:
         **kwargs,
     ) -> tuple[dict, dict]:
         r"""
-        Generates the input files for ``vasp_gam`` relaxations of all output
+        Generates the input files for relaxations of all output
         structures from ``Distortions.apply_distortions()``.
 
         See the ``Distortions.apply_distortions()`` docstring for info on
@@ -2491,13 +2466,19 @@ class Distortions:
 
         Args:
             user_incar_settings (:obj:`dict`):
-                Dictionary of user VASP INCAR settings (e.g.
+                Dictionary of user ``VASP`` ``INCAR`` settings (e.g.
                 {"ENCUT": 300, ...}), to overwrite the ``ShakenBreak`` defaults
-                for those tags. Highly recommended to look at output ``INCAR``\s,
-                or ``shakenbreak/SnB_input_files/incar.yaml`` to see what the default
-                ``INCAR`` settings are. Note that any flags that aren't numbers or
-                True/False need to be input as strings with quotation marks
-                (e.g. ``{"ALGO": "All"}``). (Default: None)
+                for those tags. Highly recommended to look at output
+                ``INCAR``\s, or ``shakenbreak/SnB_input_files/incar.yaml`` to
+                see what the default ``INCAR`` settings are. Note that any
+                flags that aren't numbers or True/False need to be input as
+                strings with quotation marks (e.g. ``{"ALGO": "All"}``).
+                Default: None.
+            user_kpoints_settings (dict or Kpoints):
+                Dictionary of user ``KPOINTS`` settings (e.g.
+                ``{"reciprocal_density": 64}``) or a ``pymatgen`` ``Kpoints``
+                object. If not set (default), Γ-only ``KPOINTS`` are used,
+                unless ``KSPACING`` is set in ``user_incar_settings``.
             user_potcar_functional (str):
                 POTCAR functional to use. Default is "PBE" and if this fails,
                 tries "PBE_52", then "PBE_54".
@@ -2569,6 +2550,7 @@ class Distortions:
                     defect_name=defect_species,
                     distorted_defect_dict=charged_defect_dict,
                     user_incar_settings=user_incar_settings,
+                    user_kpoints_settings=user_kpoints_settings,
                     user_potcar_functional=user_potcar_functional,
                     user_potcar_settings=user_potcar_settings,
                     output_path=output_path,
@@ -2833,7 +2815,8 @@ class Distortions:
                 try:
                     calc = Castep(directory=f"{folder_path}")
                     calc.set_kpts({"size": (1, 1, 1), "gamma": True})
-                    calc.merge_param(input_file)
+                    with open(input_file, encoding="utf-8") as f:
+                        read_param(fd=f, calc=calc)
                     calc.param.charge = charge  # Defect charge state
                     calc.set_atoms(atoms)
                     calc.initialize()  # this writes the .param file
@@ -2998,7 +2981,7 @@ class Distortions:
         bond_distortions: list | None = None,
         local_rattle: bool = False,
         distorted_elements: dict | None = None,
-        distorted_atoms: list | None = None,
+        distorted_atoms: dict | list | None = None,
         **mc_rattle_kwargs,
     ) -> "Distortions":
         """
@@ -3060,13 +3043,19 @@ class Distortions:
                 (e.g {'vac_1_Cd': ['Te']}). If None, the closest neighbours to
                 the defect are chosen.
                 (Default: None)
-            distorted_atoms (:obj:`list`):
-                Optional argument to specify the indices of the neighbouring atoms
-                to distort for each defect (with indices starting from 0, matching
-                python / ``pymatgen`` 0-indexing), in the form of a dictionary with
-                format: ``{'defect_name': [atom1, atom2, ...]}`` (e.g
-                ``{'vac_1_Cd': [0, 1]}``).
-                If None, the closest neighbours to the defect are chosen.
+            distorted_atoms (:obj:`dict` or :obj:`list`):
+                Optional argument to specify the indices of the neighbouring
+                atoms to distort, in the generated defect supercells (i.e.
+                ``DefectEntry.sc_entry.structure`` in
+                ``Distortions.defects_dict``; with indices starting from 0,
+                matching python / ``pymatgen`` 0-indexing), as a dictionary
+                with format: ``{'defect_name': [atom1, atom2, ...]}`` (e.g
+                ``{'vac_1_Cd': [0, 1]}``), or a list of indices to use for all
+                defects. If None, or for defects not in the dictionary, the
+                closest neighbours to the defect are chosen. Note that this
+                site order can differ from that of the input ``defects``
+                structures (and of the written, sorted, structure files), so
+                take indices from ``Distortions.defects_dict``.
                 (Default: None)
             **mc_rattle_kwargs (:obj:`dict`):
                 Additional keyword arguments to pass to ``hiphive``'s
@@ -3118,7 +3107,7 @@ class Distortions:
         else:
             print(
                 "Defect charge states will be set to the range: 0 - {Defect oxidation state}, "
-                "with a `padding = {padding}` on either side of this range."
+                f"with a `padding = {padding}` on either side of this range."
             )
 
         for defect_structure in defects:

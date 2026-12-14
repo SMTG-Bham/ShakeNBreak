@@ -200,7 +200,7 @@ class AnalyseDefectsTestCase(unittest.TestCase):
             mock_print.assert_any_call(
                 "Local order parameters (i.e. resemblance to given structural motif, via CrystalNN):"
             )
-            mock_print.assert_called_with("\nBond-lengths (in \u212b) to nearest neighbours: ")
+            mock_print.assert_called_with("\nBond-lengths (in \u00c5) to nearest neighbours: ")
 
             expected_V_Cd_crystalNN_coord_df = pd.DataFrame(
                 {
@@ -914,9 +914,9 @@ class AnalyseDefectsTestCase(unittest.TestCase):
                 defect_site=[0.0, 0.16666666666666669, 0.25],
             )
         assert any(
-            f"{self.DATA_DIR}/vasp/vac_1_Ti_0/Bond_Distortion_20.0%/OUTCAR is from a non-spin-polarised"
-            " calculation (ISPIN = 1), so magnetization analysis is not possible. Skipping."
-            in str(warning.message)
+            f"{os.path.join(self.DATA_DIR, 'vasp')}/vac_1_Ti_0/Bond_Distortion_20.0%/OUTCAR is from a "
+            "non-spin-polarised calculation (ISPIN = 1), so magnetization analysis is not possible. "
+            "Skipping." in str(warning.message)
             for warning in w
         )
         if_present_rm(f"{self.DATA_DIR}/vasp/vac_1_Ti_0/Bond_Distortion_20.0%")

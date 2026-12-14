@@ -24,7 +24,7 @@ from pymatgen.analysis.defects.generators import VacancyGenerator
 from pymatgen.analysis.defects.thermo import DefectEntry
 from pymatgen.core.entries import ComputedStructureEntry
 from pymatgen.core.periodic_table import DummySpecies
-from pymatgen.core.structure import Composition, PeriodicSite, Structure
+from pymatgen.core.structure import PeriodicSite, Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.io.vasp.inputs import Incar, Kpoints, Poscar, Potcar, UnknownPotcarWarning
 from test_cli import if_present_rm
@@ -478,15 +478,6 @@ class InputTestCase(unittest.TestCase):
             )
             == dimer_length_string
         )
-
-    def test_get_bulk_comp(self):
-        V_Cd_comp = input._get_bulk_comp(self.V_Cd)
-        V_Cd_comp = V_Cd_comp.remove_charges()
-        assert V_Cd_comp == Composition("Cd32Te32")
-
-        Int_Cd_comp = input._get_bulk_comp(self.Int_Cd_2)
-        Int_Cd_comp = Int_Cd_comp.remove_charges()
-        assert Int_Cd_comp == Composition("Cd32Te32")
 
     def test_most_common_oxi(self):
         assert input.most_common_oxi("Cd") == +2
@@ -1159,6 +1150,44 @@ class InputTestCase(unittest.TestCase):
                 "POTCAR directory not set up with pymatgen" in str(warning.message) for warning in w
             )
 
+        # test 'KSPACING' in user_incar_settings ignores gamma-only relaxation
+        input._create_vasp_input(
+            defect_name="vac_1_Cd_0",
+            distorted_defect_dict=V_Cd_charged_defect_dict,
+            user_incar_settings={"KSPACING": 0.2},
+            output_path="kspacing_path",
+        )
+        assert not os.path.exists("kspacing_path/vac_1_Cd_0/Bond_Distortion_-50.0%/KPOINTS")
+        assert Incar.from_file("kspacing_path/vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")["KSPACING"] == 0.2
+        if_present_rm("kspacing_path")
+
+        # test both 'KSPACING' and 'user_kpoints_settings' set: warning, KPOINTS used & KSPACING removed
+        with warnings.catch_warnings(record=True) as w:
+            input._create_vasp_input(
+                defect_name="vac_1_Cd_0",
+                distorted_defect_dict=V_Cd_charged_defect_dict,
+                user_incar_settings={"KSPACING": 0.2},
+                user_kpoints_settings={"reciprocal_density": 100},
+                output_path="kspacing_path",
+            )
+        assert any("Both KSPACING and user_kpoints_settings are set" in str(i.message) for i in w)
+        assert Kpoints.from_file("kspacing_path/vac_1_Cd_0/Bond_Distortion_-50.0%/KPOINTS").kpts == [
+            (2, 2, 2)
+        ]
+        assert "KSPACING" not in Incar.from_file("kspacing_path/vac_1_Cd_0/Bond_Distortion_-50.0%/INCAR")
+        if_present_rm("kspacing_path")
+
+        # test 'user_kpoint_settings' overwrites default gamma-only relaxation
+        input._create_vasp_input(
+            defect_name="vac_1_Cd_0",
+            distorted_defect_dict=V_Cd_charged_defect_dict,
+            user_kpoints_settings=Kpoints.monkhorst_automatic(kpts=(2, 2, 2)),
+            output_path="kpts_path",
+        )
+        kpoints = Kpoints.from_file("kpts_path/vac_1_Cd_0/Bond_Distortion_-50.0%/KPOINTS")
+        assert kpoints.kpts == [(2, 2, 2)]
+        if_present_rm("kpts_path")
+
         # test output_path option
         input._create_vasp_input(
             "vac_1_Cd_0",
@@ -1614,7 +1643,7 @@ class InputTestCase(unittest.TestCase):
             "'-0.25', '-0.2', '-0.15', '-0.1', '-0.05', '0.0', '0.05', "
             "'0.1', '0.15', '0.2', '0.25', '0.3', '0.35', '0.4', '0.45', "
             "'0.5', '0.55', '0.6'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: vac_1_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -1722,8 +1751,10 @@ class InputTestCase(unittest.TestCase):
             seed=42,  # old default
         )
         _, distortion_metadata = dist.write_vasp_files(
+            user_kpoints_settings={"reciprocal_density": 100},
             verbose=False,
         )
+        assert Kpoints.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/KPOINTS").kpts == [(2, 2, 2)]
         # check if expected folders were created
         V_Cd_minus0pt5_POSCAR = Poscar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/POSCAR")
         assert len(V_Cd_minus0pt5_POSCAR.site_symbols) == len(
@@ -1966,7 +1997,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.5', '-0.25', '0.0', '0.25', '0.5', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         mock_Int_Cd_2_print.assert_any_call("\033[1m" + "\nDefect: Int_Cd_2" + "\033[0m")
         mock_Int_Cd_2_print.assert_any_call(
@@ -2106,7 +2137,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['Dimer'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         V_Cd_dimer_POSCAR = Structure.from_file("v_Cd_Td_Te2.83_0/Dimer/POSCAR")
         # to update dimer structure (last change was switch to ``get_dimer_bond_length`` default):
@@ -2179,7 +2210,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
             "'0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2248,6 +2279,109 @@ class InputTestCase(unittest.TestCase):
                 for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
+    def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None):
+        """
+        Check that -40% bond distortions (with no rattling) from ``dist`` are centred on the true defect
+        site (``true_frac_coords[name]``, or ``sc_defect_frac_coords`` if not given), and that the
+        metadata site / distorted atom indices match the sorted structure (as written to VASP files and
+        parsed by SnB).
+        """
+        distorted, metadata = dist.apply_distortions(verbose=False)
+        for name, defect_dict in distorted.items():
+            true_fc = (true_frac_coords or {}).get(name, dist.defects_dict[name][0].sc_defect_frac_coords)
+            defect_md = metadata["defects"][name]
+            for charge, charge_dict in defect_dict["charges"].items():
+                unperturbed = charge_dict["structures"]["Unperturbed"]
+                sorted_unperturbed = unperturbed.get_sorted_structure()
+
+                def dist_from_defect(struct, idx, true_fc=true_fc):
+                    return struct.lattice.get_all_distances(true_fc, struct[idx].frac_coords)[0][0]
+
+                assert (
+                    unperturbed.lattice.get_all_distances(true_fc, defect_md["unique_site"])[0][0] < 0.01
+                )
+                if (site_idx := defect_md.get("defect_site_index")) is not None:  # not for vacancies
+                    assert dist_from_defect(sorted_unperturbed, site_idx) < 0.01
+                if distorted_struct := charge_dict["structures"]["distortions"].get(
+                    "Bond_Distortion_-40.0%"
+                ):
+                    moved = [
+                        i for i, s in enumerate(distorted_struct) if s.distance(unperturbed[i]) > 1e-3
+                    ]
+                    assert moved  # no rattling (stdev=0), so only the distorted NNs move
+                    assert all(dist_from_defect(unperturbed, i) < 3 for i in moved)  # NNs ~2.7-2.8 Å away
+                    md_atom_idxs = [i for i, _el in defect_md["charges"][charge]["distorted_atoms"]]
+                    assert len(md_atom_idxs) == len(moved)
+                    assert all(dist_from_defect(sorted_unperturbed, i) < 3 for i in md_atom_idxs)
+
+    def test_defect_gen_distortions_centred_on_defect(self):
+        """
+        Test that bond distortions of ``DefectsGenerator`` defects are centred on the (true) defect site,
+        despite their ``Defect`` objects being primitive-cell (so ``defect_site_index`` doesn't match the
+        supercell).
+        """
+        dist = input.Distortions(self.cdte_doped_reduced_defect_gen, bond_distortions=[-0.4], stdev=0)
+        self._check_distortions_centred_on_defect(dist)
+
+    def test_identify_defect_averaged_bulk_oxi_states(self):
+        """
+        Test that mixed-valence bulk oxidation states are averaged per element and rounded (with a
+        warning) for the defect oxidation state, without modifying the input bulk.
+        """
+        bulk = self.CdTe_bulk_struc.copy()  # decorate with mixed Cd3+ / Cd1+ (average Cd2+):
+        bulk.add_oxidation_state_by_site(
+            [-2 if s.specie.symbol == "Te" else 3 - 2 * (i % 2) for i, s in enumerate(bulk)]
+        )
+        v_cd = Structure.from_file(os.path.join(self.VASP_CDTE_DATA_DIR, "CdTe_V_Cd_POSCAR"))
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            defect = input.identify_defect(v_cd, bulk)
+        assert defect.oxi_state == -2  # vacated site is Cd3+, but averaged to Cd2+
+        assert any("averaged and rounded per element (Cd: [1, 3] -> +2)" in str(i.message) for i in w)
+        assert bulk[0].specie.oxi_state == 3  # input not modified
+
+        v_te = bulk.copy()  # no warning for defects whose oxidation state doesn't use the averaged values:
+        v_te.remove_sites([32])
+        cd_i = Structure.from_file(os.path.join(self.VASP_CDTE_DATA_DIR, "CdTe_Int_Cd_2_POSCAR"))
+        for defect_struct in [v_te, cd_i]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                assert input.identify_defect(defect_struct, bulk).oxi_state == 2
+            assert not any("averaged and rounded" in str(i.message) for i in w)
+
+    def test_identify_defect_index_0_for_displaced_substitution(self):
+        """
+        Test that ``defect_index`` (including 0) works for a substituent displaced from its bulk site.
+        """
+        defect_struct = self.CdTe_bulk_struc.copy()
+        defect_struct.replace(0, "Zn")
+        defect_struct.translate_sites([0], [0.01, 0, 0])  # ~0.07 Å from the Cd site
+        defect = input.identify_defect(defect_struct, self.CdTe_bulk_struc, defect_index=0)
+        assert defect.name == "Zn_Cd"
+        assert np.allclose(defect.site.frac_coords, self.CdTe_bulk_struc[0].frac_coords)
+
+    def test_distortions_non_diagonal_sc_without_sc_defect_frac_coords(self):
+        """
+        Test defect site determination and bond distortions for ``DefectEntry``s without
+        ``sc_defect_frac_coords``, in a non-diagonal supercell (where the reference bulk supercell for
+        site-matching must match the defect supercell basis).
+        """
+        bulk = self.CdTe_bulk_struc * [[1, 1, 0], [0, 1, 0], [0, 0, 1]]  # sheared; non-diagonal supercell
+        bulk.sort(reverse=True)  # unsorted (Te, Cd) order, so atom indices differ in the sorted structure
+        for edit in [  # Cd_Te, Te_Cd and v_Te (sites 0 and 32 are Te and Cd)
+            lambda s: s.replace(0, "Cd"),
+            lambda s: s.replace(32, "Te"),
+            lambda s: s.remove_sites([0]),
+        ]:
+            defect_struct = bulk.copy()
+            edit(defect_struct)
+            defect = input.identify_defect(defect_struct, bulk)
+            defect_entry = input._get_defect_entry_from_defect(defect, 0)
+            defect_entry.sc_defect_frac_coords = None
+            dist = input.Distortions([defect_entry], bond_distortions=[-0.4], stdev=0)
+            true_frac_coords = {next(iter(dist.defects_dict)): defect.site.frac_coords}
+            self._check_distortions_centred_on_defect(dist, true_frac_coords)
+
     def _check_agsbte2_files(self, folder_name, mock_print, w, charge_state=-2):
         # check if expected folders were created:
         assert os.path.exists(f"{folder_name}")
@@ -2274,7 +2408,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', "
             "'0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.29 Å \n",
+            "Then, will rattle with a std dev of 0.29 \u00c5 \n",
         )
         defect_wout_charge = folder_name.rsplit("_", 1)[0]
         mock_print.assert_any_call("\033[1m" + f"\nDefect: {defect_wout_charge}" + "\033[0m")  # bold print
@@ -2515,7 +2649,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: vac_1_Cd" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2609,7 +2743,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', "
             "'0.5', '0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.28 Å \n",  # default stdev
+            "Then, will rattle with a std dev of 0.28 \u00c5 \n",  # default stdev
         )
         mock_print.assert_any_call(
             "\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m"  # generates full defect names now
@@ -2696,7 +2830,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.25 Å \n",
+            "Then, will rattle with a std dev of 0.25 \u00c5 \n",
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m")  # bold print
         mock_print.assert_any_call(
@@ -2952,6 +3086,29 @@ class InputTestCase(unittest.TestCase):
         # The input_file option is tested through the test for `generate_all()`
         # (in `test_cli.py`)
 
+    def test_write_distortion_metadata_uncombinable(self):
+        """Test ``_write_distortion_metadata`` with old metadata files which can't be combined."""
+        dist_params = {"bond_distortions": [0.3]}
+        new_metadata = {
+            "distortion_parameters": dist_params,
+            "defects": {"v_Cd": {"charges": {0: {"distortion_parameters": dist_params}}}},
+        }
+        for old_metadata in [  # KeyError before / after the old file is renamed
+            {"distortion_parameters": dist_params},  # no "defects"
+            {  # no per-charge "distortion_parameters"
+                "distortion_parameters": {"bond_distortions": [0.5]},
+                "defects": {"v_Cd": {"charges": {0: {}}}},
+            },
+        ]:
+            with tempfile.TemporaryDirectory() as tmp:
+                dumpfn(old_metadata, f"{tmp}/distortion_metadata.json")
+                with warnings.catch_warnings(record=True) as w:
+                    warnings.simplefilter("always")
+                    input._write_distortion_metadata(new_metadata, output_path=tmp)
+                assert any("problem when combining old and new metadata" in str(i.message) for i in w)
+                assert loadfn(f"{tmp}/distortion_metadata.json")["distortion_parameters"] == dist_params
+                assert len(os.listdir(tmp)) == 2  # old file renamed
+
     def test_write_castep_files(self):
         """Test method write_castep_files."""
         oxidation_states = {"Cd": +2, "Te": -2}
@@ -3156,7 +3313,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.6'].",
-            "Then, will rattle with a std dev of 0.28 \u212b \n",
+            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
         )
 
         # check files are not written if `apply_distortions()` method is used
@@ -3293,6 +3450,20 @@ class InputTestCase(unittest.TestCase):
             [57, "Se"],
             [33, "Te"],
         ]
+        # dictionary form; with default (closest) neighbours, and a warning, for unmatched defect names:
+        for name in ["v_Cd_C1_Se2.68", "typo"]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                dist = input.Distortions(
+                    [self.V_Cd_in_CdSeTe_entry], distorted_atoms={name: [33, 57]}, bond_distortions=[-0.2]
+                )
+            typo = name == "typo"
+            assert any("do not match any of the input defects" in str(i.message) for i in w) == typo
+            metadata = dist.apply_distortions()[1]
+            assert metadata["defects"]["v_Cd_C1_Se2.68"]["charges"][0]["distorted_atoms"] == [
+                [57, "Se"],
+                [62, "Se"] if typo else [33, "Te"],
+            ]
         # Test when user doesn't specify enough neighbours to distort
         dist = input.Distortions(
             defect_entries=[
@@ -3345,7 +3516,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.28 \u212b \n",
+            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
         )
         # Check structure
         defects_dict["vac_1_Cd"]["charges"][0]["structures"]["distortions"][
@@ -3390,7 +3561,7 @@ class InputTestCase(unittest.TestCase):
             "Applying ShakeNBreak...",
             "Will apply the following bond distortions:",
             "['-0.3'].",
-            "Then, will rattle with a std dev of 0.28 \u212b \n",
+            "Then, will rattle with a std dev of 0.28 \u00c5 \n",
         )
         gen_struct = defects_dict["Int_Cd_2"]["charges"][2]["structures"]["distortions"]["Rattled"]
         gen_struct.remove_oxidation_states()
@@ -3481,7 +3652,7 @@ class InputTestCase(unittest.TestCase):
             "Will apply the following bond distortions:",
             "['-0.6', '-0.5', '-0.4', '-0.3', '-0.2', '-0.1', '0.0', '0.1', '0.2', '0.3', '0.4', "
             "'0.5', '0.6', 'Dimer (for vacancies)'].",
-            "Then, will rattle with a std dev of 0.28 Å \n",  # default stdev
+            "Then, will rattle with a std dev of 0.28 \u00c5 \n",  # default stdev
         )
         mock_print.assert_any_call("\033[1m" + "\nDefect: v_Cd_Td_Te2.83" + "\033[0m")  # bold print
         mock_print.assert_any_call(

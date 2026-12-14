@@ -57,6 +57,8 @@ def parse_energies(
     """
     from shakenbreak.analysis import _format_distortion_names, _sort_data
 
+    defect = os.path.normpath(defect)  # remove trailing slash if present
+
     def _match(filename, grep_string):
         """Helper function to grep for a string in a file."""
         try:
@@ -103,7 +105,7 @@ def parse_energies(
                         f"{filename.replace('.yaml', '')}_{current_datetime}.yaml "
                         "to avoid overwriting"
                     )
-                os.rename(
+                os.replace(
                     filename, f"{filename.replace('.yaml', '')}_{current_datetime}.yaml"
                 )  # Keep copy of old file
                 dumpfn(energies, filename)
@@ -127,7 +129,7 @@ def parse_energies(
 
     def parse_espresso_energy(defect_dir, dist, energy, espresso_out):
         """Parse Quantum Espresso energy from ``espresso.out`` file."""
-        if os.path.join(defect_dir, dist, "espresso.out"):  # Default SnB output filename
+        if os.path.exists(os.path.join(defect_dir, dist, "espresso.out")):  # default SnB output filename
             espresso_out = os.path.join(defect_dir, dist, "espresso.out")
         elif os.path.exists(os.path.join(defect_dir, dist, filename)):
             espresso_out = os.path.join(defect_dir, dist, filename)
@@ -141,7 +143,7 @@ def parse_energies(
     def parse_cp2k_energy(defect_dir, dist, energy, cp2k_out):
         """Parse CP2K energy from relax.out file."""
         converged = False
-        if os.path.join(defect_dir, dist, "relax.out"):
+        if os.path.exists(os.path.join(defect_dir, dist, "relax.out")):
             cp2k_out = os.path.join(defect_dir, dist, "relax.out")
         elif os.path.exists(os.path.join(defect_dir, dist, filename)):
             cp2k_out = os.path.join(defect_dir, dist, filename)
@@ -176,7 +178,7 @@ def parse_energies(
     def parse_fhi_aims_energy(defect_dir, dist, energy, aims_out):
         """Parse FHI-aims energy from .out file."""
         converged = False
-        if os.path.join(defect_dir, dist, "aims.out"):
+        if os.path.exists(os.path.join(defect_dir, dist, "aims.out")):
             aims_out = os.path.join(defect_dir, dist, "aims.out")
         elif os.path.exists(os.path.join(defect_dir, dist, filename)):
             aims_out = os.path.join(defect_dir, dist, filename)
@@ -196,9 +198,8 @@ def parse_energies(
 
     energies = {"distortions": {}}  # maps each distortion to the energy of the optimised structure
 
-    if defect == os.path.basename(os.path.normpath(path)) and not [
-        dir for dir in path if (os.path.isdir(dir) and os.path.basename(os.path.normpath(dir)) == defect)
-    ]:  # if ``defect`` is in end of ``path`` and ``path`` doesn't have a subdirectory called ``defect``
+    if defect == os.path.basename(os.path.normpath(path)) and not os.path.isdir(f"{path}/{defect}"):
+        # if ``defect`` is in end of ``path`` and ``path`` doesn't have a subdirectory called ``defect``
         # then remove defect from end of path
         path = os.path.dirname(path)
 
@@ -517,7 +518,7 @@ def parse_qe_input(path: str) -> dict:
         "ATOMIC_FORCES",
         "SOLVENTS",
     ]
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
         lines = f.readlines()
     params = {}
     for raw_line in lines:
@@ -570,7 +571,7 @@ def parse_fhi_aims_input(path: str) -> dict:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File {path} does not exist!")
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
         lines = f.readlines()
     params = {}
     for raw_line in lines:

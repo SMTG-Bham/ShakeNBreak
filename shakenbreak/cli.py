@@ -3,6 +3,7 @@
 import contextlib
 import fnmatch
 import os
+import shlex
 import sys
 import warnings
 from copy import deepcopy
@@ -443,8 +444,6 @@ def generate_all(
     for all defects in a given directory.
     """
     bulk_struct = Structure.from_file(bulk)
-    # try parsing the bulk oxidation states first, for later assigning defect "oxi_state"s (i.e.
-    # fully ionised charge states):
     # resolve doped / SnB imports here to avoid slow imports for snb-run
     from doped.core import guess_and_set_oxi_states_with_timeout
     from doped.utils.plotting import format_defect_name
@@ -456,11 +455,11 @@ def generate_all(
         identify_defect,
     )
 
-    if bulk_struct_w_oxi := guess_and_set_oxi_states_with_timeout(
-        bulk_struct, break_early_if_expensive=True
-    ):
-        bulk_struct = bulk_struct_w_oxi
-        _bulk_oxi_states = {el.symbol: el.oxi_state for el in bulk_struct.composition.elements}
+    # guess the bulk oxidation states (if not set) once here, rather than for each defect in
+    # ``identify_defect``, for assigning defect "oxi_state"s (i.e. fully ionised charge states):
+    if not all(isinstance(getattr(site.specie, "oxi_state", None), (int, float)) for site in bulk_struct):
+        guessed = guess_and_set_oxi_states_with_timeout(bulk_struct, break_early_if_expensive=True)
+        bulk_struct = guessed or bulk_struct
 
     defects_dirs = os.listdir(defects)
     if config is not None:
@@ -557,16 +556,14 @@ def generate_all(
         charges = None
         if isinstance(defect_settings, dict) and defect_name in defect_settings:
             charges = defect_settings.get(defect_name).get("charges", None)
-            if charges is None:
-                charges = [
-                    defect_settings.get(defect_name).get("charge", None),
-                ]
+            if charges is None and defect_settings.get(defect_name).get("charge") is not None:
+                charges = [defect_settings.get(defect_name).get("charge")]
         return charges  # determing using padding if not set in config file
 
     def parse_defect_position(defect_name, defect_settings):
         if defect_settings and defect_name in defect_settings:
             defect_index = defect_settings.get(defect_name).get("defect_index")
-            if defect_index:
+            if defect_index is not None:
                 return int(defect_index), None
             defect_coords = defect_settings.get(defect_name).get("defect_coords")
             return None, defect_coords
@@ -617,9 +614,6 @@ def generate_all(
             bulk_structure=bulk_struct,
             defect_index=defect_index,
             defect_coords=defect_coords,
-            oxi_state=(
-                None if _bulk_oxi_states else "Undetermined"
-            ),  # guess if bulk_oxi, else "Undetermined"
         )
         if verbose is not False:  # medium level verbosity
             site = defect_object.site
@@ -708,6 +702,11 @@ def run(submit_command, job_script, job_name_option, verbose):
     resubmit calculations that have not yet converged (and handle those which have failed),
     see: https://shakenbreak.readthedocs.io/en/latest/Generation.html#submitting-the-geometry-optimisations
     """
+    if os.name == "nt":
+        raise click.ClickException(
+            "snb-run uses a bash script to submit HPC jobs, so must be run on Linux/macOS (e.g. on the "
+            "HPC cluster) or in WSL."
+        )
     optional_flags = "-"
     # determine if running from within a defect directory or from the top level directory:
     if not _running_in_defect_dir(
@@ -727,8 +726,8 @@ def run(submit_command, job_script, job_name_option, verbose):
         job_name_option = "-N"
 
     call(
-        f"{os.path.dirname(__file__)}/SnB_run.sh {optional_flags} {submit_command} {job_script} "
-        f"{job_name_option}",
+        f"{shlex.quote(os.path.dirname(__file__) + '/SnB_run.sh')} {optional_flags} {submit_command} "
+        f"{job_script} {job_name_option}",
         shell=True,
     )
 
@@ -793,9 +792,7 @@ def parse(defect, path, code, verbose):
     ):
         # assume current directory is the defect folder
         try:
-            cwd = os.getcwd()
-            defect = cwd.split("/")[-1]
-            path = cwd.rsplit("/", 1)[0]
+            path, defect = os.path.split(os.getcwd())
             _ = parse_energies(defect, path, code, verbose=verbose)
         except Exception as exc:
             raise Exception(
@@ -898,17 +895,16 @@ def analyse(defect, path, code, ref_struct, verbose):
         and path == "."
     ):
         # assume current directory is the defect folder
-        cwd = os.getcwd()
-        defect = cwd.split("/")[-1]
-        path = cwd.rsplit("/", 1)[0]
+        path, defect = os.path.split(os.getcwd())
 
     if defect is None:  # then all
         defect_dirs = _parse_defect_dirs(path)
         for defect in defect_dirs:
             print(f"\nAnalysing {defect}...")
             analyse_single_defect(defect, path, code, ref_struct, verbose)
+        return
 
-    defect = defect.strip("/")  # Remove trailing slash if present
+    defect = os.path.normpath(defect)  # remove trailing slash if present
     # Check if defect present in path:
     if path == ".":
         path = os.getcwd()
@@ -1079,9 +1075,7 @@ def plot(
         and path == "."
     ):
         # assume current directory is the defect folder
-        cwd = os.getcwd()
-        defect = cwd.split("/")[-1]
-        path = cwd.rsplit("/", 1)[0]
+        path, defect = os.path.split(os.getcwd())
 
     if defect is None:  # then all
         defect_dirs = _parse_defect_dirs(path)
@@ -1109,7 +1103,7 @@ def plot(
             close_figures=True,  # reduce memory usage with snb-plot with many defects at once
         )
 
-    defect = defect.strip("/")  # Remove trailing slash if present
+    defect = os.path.normpath(defect)  # remove trailing slash if present
     # Check if defect present in path:
     if path == ".":
         path = os.getcwd()
@@ -1432,11 +1426,11 @@ def mag(outcar, threshold, verbose):
             and sum(abs_mag_values) < threshold * 10  # total moment less than 10x threshold
         ):
             if verbose:
-                print(f"Magnetisation is below threshold (<{threshold} μB/atom)")
+                print(f"Magnetisation is below threshold (<{threshold} \u00b5B/atom)")
             sys.exit(0)
         else:
             if verbose:
-                print(f"Magnetisation is above threshold (>{threshold} μB/atom)")
+                print(f"Magnetisation is above threshold (>{threshold} \u00b5B/atom)")
             sys.exit(1)
 
     except Exception:

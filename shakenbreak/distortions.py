@@ -138,6 +138,8 @@ def _get_nns_to_distort(
     """
     input_structure_ase, defect_site_index = _get_ase_defect_structure(structure, site_index, frac_coords)
 
+    if distorted_atoms is not None:  # any sequence of indices (list, tuple, array...)
+        distorted_atoms = [int(i) for i in distorted_atoms]
     if distorted_atoms and len(distorted_atoms) < num_nearest_neighbours:
         warnings.warn(
             f"Only {len(distorted_atoms)} atoms were specified to distort in `distorted_atoms`, "
@@ -222,7 +224,7 @@ def distort(
 ) -> dict:
     """
     Applies bond distortions to ``num_nearest_neighbours`` of the defect (specified
-    by ``site_index`` (for substitutions or interstitials, counting from 1) or
+    by ``site_index`` (for substitutions or interstitials, using 0-indexing) or
     ``frac_coords`` (for vacancies)).
 
     The nearest neighbours to distort are chosen by taking all sites (or those
@@ -474,10 +476,13 @@ def apply_dimer_distortion(
         bond_distorted_defect["defect_frac_coords"] = frac_coords
     if verbose:
         original_distance = round(structure.get_distance(site_indexes[0], site_indexes[1]), 2)
-        print(f"""\tDefect Site Index / Frac Coords: {site_index or np.around(frac_coords, decimals=3)}
+        site_index_or_frac_coords = (
+            site_index if site_index is not None else np.around(frac_coords, decimals=3)
+        )
+        print(f"""\tDefect Site Index / Frac Coords: {site_index_or_frac_coords}
             Dimer Distorted Neighbours: {distorted_atoms}
             Original Distance: {original_distance}
-            Distorted Neighbour Distances: {dimer_bond_length:.2f} Å""")
+            Distorted Neighbour Distances: {dimer_bond_length:.2f} \u00c5""")
     return bond_distorted_defect
 
 
@@ -689,8 +694,8 @@ def distort_and_rattle(
 ) -> dict:
     """
     Applies bond distortions and rattling to ``num_nearest_neighbours`` of the
-    defect (specified by ``site_index`` (for substitutions or interstitials, counting
-    from 1) or ``frac_coords`` (for vacancies)).
+    defect (specified by ``site_index`` (for substitutions or interstitials,
+    using 0-indexing) or ``frac_coords`` (for vacancies)).
 
     Note that by default, rattling is not applied to the defect site or distorted
     neighbours, but to all other atoms in the supercell, however this can be
