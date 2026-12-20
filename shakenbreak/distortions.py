@@ -1,7 +1,6 @@
 """Module containing functions for applying distortions to defect structures."""
 
 import contextlib
-import os
 import warnings
 
 import numpy as np
@@ -11,14 +10,6 @@ from pymatgen.core.local_env import CrystalNN, MinimumDistanceNN
 from pymatgen.core.molecule_structure_comparator import CovalentRadius
 from pymatgen.core.structure import PeriodicNeighbor, Structure
 from pymatgen.util.typing import SpeciesLike
-
-
-def _warning_on_one_line(message, category, filename, lineno, file=None, line=None):
-    """Format warnings output."""
-    return f"{os.path.split(filename)[-1]}:{lineno}: {category.__name__}: {message}\n"
-
-
-warnings.formatwarning = _warning_on_one_line
 
 
 def _get_ase_defect_structure(

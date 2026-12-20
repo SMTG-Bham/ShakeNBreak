@@ -51,16 +51,6 @@ default_incar_settings = loadfn(os.path.join(MODULE_DIR, "SnB_input_files/incar.
 _ignore_pmg_warnings()  # Ignore pymatgen POTCAR warnings
 
 
-def _warning_on_one_line(message, category, filename, lineno, file=None, line=None) -> str:
-    """Output warning messages on one line."""
-    # To set this as warnings.formatwarning, we need to be able to take in ``file``
-    # and ``line``, but don't want to print them, so unused arguments here
-    return f"{os.path.split(filename)[-1]}:{lineno}: {category.__name__}: {message}\n"
-
-
-warnings.formatwarning = _warning_on_one_line
-
-
 # Helper functions
 def bold_print(string: str) -> None:
     """

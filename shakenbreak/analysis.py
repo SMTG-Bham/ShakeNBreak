@@ -23,21 +23,6 @@ from shakenbreak.io import parse_structure, read_vasp_structure
 crystalNN = CrystalNN(distance_cutoffs=None, x_diff_weight=0.0, porous_adjustment=False, search_cutoff=5.0)
 
 
-def _warning_on_one_line(
-    message,
-    category,
-    filename,
-    lineno,
-    file=None,  # pylint: disable=unused-argument  # required for warnings.formatwarning
-    line=None,  # pylint: disable=unused-argument
-):
-    """Format warnings output."""
-    return f"{os.path.split(filename)[-1]}:{lineno}: {category.__name__}: {message}\n"
-
-
-warnings.formatwarning = _warning_on_one_line
-
-
 def _isipython():
     """Check if code if executed in ipython notebook."""
     # Using stackoverflow.com/questions/15411967/
