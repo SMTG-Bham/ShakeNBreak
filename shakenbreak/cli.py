@@ -782,13 +782,10 @@ def parse(defect, path, code, verbose):
 
     if defect:
         _ = parse_energies(defect, path, code, verbose=verbose)
-    elif (
-        _running_in_defect_dir(
-            path=path,
-            warning_substring="calculations will only be parsed for the distortion folders in this "
-            "directory.",
-        )
-        and path == "."
+    elif path == "." and _running_in_defect_dir(
+        path=path,
+        warning_substring="calculations will only be parsed for the distortion folders in this "
+        "directory.",
     ):
         # assume current directory is the defect folder
         try:
@@ -887,12 +884,12 @@ def analyse(defect, path, code, ref_struct, verbose):
 
     if (
         defect is None
+        and path == "."
         and _running_in_defect_dir(
             path=path,
             warning_substring="calculations will only be analysed for the distortion folders in this "
             "directory.",
         )
-        and path == "."
     ):
         # assume current directory is the defect folder
         path, defect = os.path.split(os.getcwd())
@@ -1067,12 +1064,12 @@ def plot(
 
     if (
         defect is None
+        and path == "."
         and _running_in_defect_dir(
             path=path,
             warning_substring="calculations will only be analysed and plotted for the distortion folders "
             "in this directory.",
         )
-        and path == "."
     ):
         # assume current directory is the defect folder
         path, defect = os.path.split(os.getcwd())
@@ -1258,7 +1255,7 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
         "the groundstate structure from the distortion folders in this directory will be generated."
     )
     distortion_substrings = ("Bond_Distortion", "Rattled", "Unperturbed", "Dimer")
-    dirs = [d for d in os.listdir() if os.path.isdir(d)]
+    dirs = [d for d in os.listdir(path) if os.path.isdir(os.path.join(path, d))]
     if not any(any(s in d for s in distortion_substrings) for d in dirs):
         return False
 
@@ -1349,15 +1346,11 @@ def groundstate(
     from shakenbreak.energy_lowering_distortions import write_groundstate_structure  # avoid slow imports
 
     # determine if running from within a defect directory or from the top level directory
-    if (
-        _running_in_defect_dir(
-            path,
-            warning_substring=(
-                "the groundstate structure from the distortion folders in this directory will be "
-                "generated."
-            ),
-        )
-        and path == "."
+    if path == "." and _running_in_defect_dir(
+        path,
+        warning_substring=(
+            "the groundstate structure from the distortion folders in this directory will be generated."
+        ),
     ):
         write_groundstate_structure(
             all=False,
