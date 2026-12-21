@@ -128,6 +128,9 @@ def relax_distortion_folder(
     Folders whose ``ase_relaxed.xyz`` is converged are skipped. Otherwise, if
     ``ase_relax_trj.xyz`` exists (from an unconverged run, or one killed partway through,
     the relaxation restarts from its last frame, else from ``input_file``.
+    Warning: reruns do not start from `ase_relaxed.xyz`, and the trajectory file is required.
+    If `input_structure.xyz` has been regenerated, existing trajectory/relaxation files need to be
+    deleted before re-running.
 
     Args:
         path (:obj:`str`):
