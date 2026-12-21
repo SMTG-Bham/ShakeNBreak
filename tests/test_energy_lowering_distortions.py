@@ -1314,12 +1314,15 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             setup_ase_defect_dirs(tmp_dir, energies)
+            # no filenames/folder: reads ase_relaxed.xyz, writes groundstate_input_structure.xyz
             energy_lowering_distortions.write_groundstate_structure(
                 output_path=tmp_dir,
-                code="ase",  # no filenames/folder: reads ase_relaxed.xyz, writes groundstate_input_structure.xyz
+                code="ase",
             )
 
             # Lowest-energy ase_relaxed.xyz copied for each defect species
             for defect_species, energy in [("v_Cd_0", -101.0), ("v_Cd_+1", -100.5)]:
-                groundstate = ase.io.read(os.path.join(tmp_dir, defect_species, "groundstate_input_structure.xyz"))
+                groundstate = ase.io.read(
+                    os.path.join(tmp_dir, defect_species, "groundstate_input_structure.xyz")
+                )
                 assert np.isclose(groundstate.get_potential_energy(), energy)

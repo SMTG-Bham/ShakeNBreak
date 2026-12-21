@@ -56,9 +56,9 @@ def if_present_rm(path):
             shutil.rmtree(path)
 
 
-def setup_ase_defect_dirs(tmp_dir, energies, ase_data_dir=os.path.join(file_path, "data", "ase")):
+def setup_ase_defect_dirs(tmp_dir, energies):
     """
-    Copy the CdTe ASE fixtures (``v_Cd_0``, ``v_Cd_+1``) from ``ase_data_dir`` to ``tmp_dir``, add
+    Copy the CdTe ASE fixtures (``v_Cd_0``, ``v_Cd_+1``) from ``tests/data/ase/CdTe`` to ``tmp_dir``, add
     spin to their ``input_structure.xyz`` files, and write fake ``ase_relaxed.xyz`` outputs (the input
     structure with energies from ``energies``, as {defect_species: {distortion_folder: energy}}).
     """
@@ -68,7 +68,7 @@ def setup_ase_defect_dirs(tmp_dir, energies, ase_data_dir=os.path.join(file_path
     spins = {"v_Cd_0": 1, "v_Cd_+1": 2}  # minimum multiplicity for even / odd electron counts
     for defect_species, spin in spins.items():
         defect_dir = os.path.join(tmp_dir, defect_species)
-        shutil.copytree(os.path.join(ase_data_dir, "CdTe", defect_species), defect_dir)
+        shutil.copytree(os.path.join(file_path, "data", "ase", "CdTe", defect_species), defect_dir)
 
         for dist_folder, energy in energies[defect_species].items():
             input_file = os.path.join(defect_dir, dist_folder, "input_structure.xyz")
@@ -3960,7 +3960,7 @@ Chosen VASP error message: {error_string}
         dataframe = pd.read_csv(f"{self.ASE_TEST_DIR}/v_Cd_0/v_Cd_0.csv")
         assert len(dataframe) == 5  # 4 distortions and Unperturbed
         # Displacements calculated for every structure (none stored as "Not converged")
-        displacement_column = [column for column in dataframe.columns if "Displacements" in column][0]
+        displacement_column = next(column for column in dataframe.columns if "Displacements" in column)
         assert dataframe[displacement_column].notna().all()
 
     def test_regenerate_ase(self):
@@ -4030,7 +4030,9 @@ Chosen VASP error message: {error_string}
         assert result.exit_code == 0
         relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
         assert len(relaxed_files) == 5
-        assert all(file.startswith(os.path.join(self.ASE_TEST_DIR, "v_Cd_0", "")) for file in relaxed_files)
+        assert all(
+            file.startswith(os.path.join(self.ASE_TEST_DIR, "v_Cd_0", "")) for file in relaxed_files
+        )
         shutil.rmtree(self.ASE_TEST_DIR)
 
         # Test running within a distortion folder, with --head: only that folder relaxed, and the

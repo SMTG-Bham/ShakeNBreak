@@ -16,7 +16,7 @@ from shakenbreak import mlip
 
 
 def lj_calculator():
-    # Modified LJ calculator for CdTe (otherwise forces very small at CdTe bond lengths)
+    """Modified LJ calculator for CdTe (otherwise forces very small at CdTe bond lengths)."""
     return LennardJones(sigma=2.87 / 2 ** (1 / 6), epsilon=0.1, rc=6.0, smooth=True)
 
 class MlipTestCase(unittest.TestCase):
@@ -82,11 +82,11 @@ class MlipTestCase(unittest.TestCase):
                     folder, lj_calculator(), optimiser=optimiser, steps=500, calc_label="lj"
                 )
 
-                self.assertTrue(converged)
+                assert converged
                 relaxed = read(os.path.join(folder, "ase_relaxed.xyz"))
-                self.assertIs(relaxed.info["converged"], True)
-                self.assertEqual(relaxed.info["calc_label"], "lj")
-                self.assertAlmostEqual(relaxed.get_potential_energy(), energy)
+                assert relaxed.info["converged"] is True
+                assert relaxed.info["calc_label"] == "lj"
+                assert np.isclose(relaxed.get_potential_energy(), energy)
 
 
     def test_relax_single_defect_folder(self):
@@ -99,20 +99,20 @@ class MlipTestCase(unittest.TestCase):
         results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
 
         # Output dict should be {v_Cd_0: {Unperturbed: ..., ...}
-        self.assertEqual(list(results), ["v_Cd_0"])
-        self.assertEqual(sorted(results["v_Cd_0"]), distortions)
+        assert list(results) == ["v_Cd_0"]
+        assert sorted(results["v_Cd_0"]) == distortions
 
         # Check each distortion folder
         for distortion, (energy, converged) in results["v_Cd_0"].items():
             with self.subTest(distortion=distortion):
                 folder = os.path.join(defect_dir, distortion)
-                self.assertTrue(converged)
+                assert converged
                 relaxed = read(os.path.join(folder, "ase_relaxed.xyz"))
-                self.assertIs(relaxed.info["converged"], True)
-                self.assertEqual(relaxed.info["calc_label"], "lj")
-                self.assertAlmostEqual(relaxed.get_potential_energy(), energy)
-                self.assertTrue(os.path.isfile(os.path.join(folder, "ase_relax_trj.xyz")))
-                self.assertTrue(os.path.isfile(os.path.join(folder, "ase_relax.log")))
+                assert relaxed.info["converged"] is True
+                assert relaxed.info["calc_label"] == "lj"
+                assert np.isclose(relaxed.get_potential_energy(), energy)
+                assert os.path.isfile(os.path.join(folder, "ase_relax_trj.xyz"))
+                assert os.path.isfile(os.path.join(folder, "ase_relax.log"))
 
     def test_relax_multiple_defect_folders(self):
         defect_dir = os.path.join(self.cdte_dir)
@@ -124,10 +124,10 @@ class MlipTestCase(unittest.TestCase):
         # Only checks which folders are found, so 1 step is enough
         results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=1, calc_label="lj")
         # Output dict should be {v_Cd_0: {Unperturbed: ..., ...}
-        self.assertEqual(list(results), ["v_Cd_+1","v_Cd_0"])
+        assert list(results) == ["v_Cd_+1", "v_Cd_0"]
         # Check both folders ran
-        self.assertEqual(sorted(results["v_Cd_0"]), distortions)
-        self.assertEqual(sorted(results["v_Cd_+1"]), distortions)
+        assert sorted(results["v_Cd_0"]) == distortions
+        assert sorted(results["v_Cd_+1"]) == distortions
 
     def test_relax_all_from_folder(self):
         # Workflow after snb-regenerate: relax all folders, add a "_from_" folder (as written by
@@ -146,25 +146,25 @@ class MlipTestCase(unittest.TestCase):
         results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
 
         # New folder is in the results and relaxed, keeping its charge
-        self.assertIn("Bond_Distortion_-10.0%_from_0", results["v_Cd_+1"])
+        assert "Bond_Distortion_-10.0%_from_0" in results["v_Cd_+1"]
         energy, converged = results["v_Cd_+1"]["Bond_Distortion_-10.0%_from_0"]
-        self.assertTrue(converged)
+        assert converged
         relaxed = read(os.path.join(from_folder, "ase_relaxed.xyz"))
-        self.assertAlmostEqual(relaxed.get_potential_energy(), energy)
-        self.assertEqual(relaxed.info["charge"], 1)
-        self.assertEqual(relaxed.info["calc_label"], "lj")
+        assert np.isclose(relaxed.get_potential_energy(), energy)
+        assert relaxed.info["charge"] == 1
+        assert relaxed.info["calc_label"] == "lj"
 
     def test_unconverged(self):
         _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
-        self.assertFalse(converged)
+        assert not converged
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(relaxed.info["converged"],False)
+        assert relaxed.info["converged"] is False
 
     def test_restart(self):
         _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
-        self.assertFalse(converged)
+        assert not converged
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(relaxed.info["converged"],False)
+        assert relaxed.info["converged"] is False
 
         orig_nsteps = len(read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":"))
 
@@ -172,39 +172,41 @@ class MlipTestCase(unittest.TestCase):
         with patch("builtins.print") as mock_print:
             _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=500)
         printed = [str(call) for call in mock_print.call_args_list]
-        self.assertTrue(any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed))
+        assert any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed)
 
         new_relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(new_relaxed.info["converged"],True)
+        assert new_relaxed.info["converged"] is True
         frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":")
 
         # Initial frame on restart shouldn't be written to ase_relax_trj.xyz again, so the
         # first new frame differs from the last frame of first run.
-        self.assertFalse(np.allclose(frames[orig_nsteps- 1].positions, frames[orig_nsteps].positions))
+        assert not np.allclose(frames[orig_nsteps - 1].positions, frames[orig_nsteps].positions)
 
     def test_skip_convergence(self):
         energy, converged = mlip.relax_distortion_folder(
             self.distorted_folder, lj_calculator(), steps=500, calc_label="lj"
         )
 
-        self.assertTrue(converged)
+        assert converged
 
         # calc=None would raise an error if the calculator were used, so this also checks
         # that nothing is relaxed
         with patch("builtins.print") as mock_print:
-            skipped_energy, skipped_converged = mlip.relax_distortion_folder(self.distorted_folder, calc=None)
+            skipped_energy, skipped_converged = mlip.relax_distortion_folder(
+                self.distorted_folder, calc=None
+            )
 
-        self.assertTrue(skipped_converged)
-        self.assertAlmostEqual(skipped_energy, energy)
+        assert skipped_converged
+        assert np.isclose(skipped_energy, energy)
         printed = [str(call) for call in mock_print.call_args_list]
-        self.assertTrue(any("already converged, skipping" in text for text in printed))
+        assert any("already converged, skipping" in text for text in printed)
 
     def test_rerun_tighter_fmax(self):
         # Converge with a loose fmax first
         mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), fmax=0.1, steps=500)
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
         loose_fmax = np.linalg.norm(relaxed.get_forces(), axis=1).max()
-        self.assertGreater(loose_fmax, 0.01)  # otherwise the rerun below would be skipped
+        assert loose_fmax > 0.01  # otherwise the rerun below would be skipped
 
         # A tighter fmax should warn and rerun, rather than skip
         with warnings.catch_warnings(record=True) as w:
@@ -212,14 +214,14 @@ class MlipTestCase(unittest.TestCase):
             _, converged = mlip.relax_distortion_folder(
                 self.distorted_folder, lj_calculator(), fmax=0.01, steps=500
             )
-        self.assertTrue(converged)
-        self.assertTrue(any("greater than the current criterion 0.01" in str(warning.message) for warning in w))
+        assert converged
+        assert any("greater than the current criterion 0.01" in str(warning.message) for warning in w)
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertLess(np.linalg.norm(relaxed.get_forces(), axis=1).max(), 0.01)
+        assert np.linalg.norm(relaxed.get_forces(), axis=1).max() < 0.01
 
         # Going back to the looser fmax should skip (calc=None would error if used)
         _, converged = mlip.relax_distortion_folder(self.distorted_folder, calc=None, fmax=0.1)
-        self.assertTrue(converged)
+        assert converged
 
     def test_label_mismatch(self):
         mlip.relax_distortion_folder(
@@ -237,7 +239,7 @@ class MlipTestCase(unittest.TestCase):
         mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=2, calc_label="lj1")
         os.remove(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
 
-        with pytest.raises(ValueError, match="ase_relax_trj.xyz was relaxed with 'lj1', not 'lj2'"):
+        with pytest.raises(ValueError, match=r"ase_relax_trj.xyz was relaxed with 'lj1', not 'lj2'"):
             mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=2, calc_label="lj2")
 
     def test_label_none(self):
@@ -251,26 +253,28 @@ class MlipTestCase(unittest.TestCase):
                 _, converged = mlip.relax_distortion_folder(
                     folder, lj_calculator(), steps=500, calc_label=second_label
                 )
-                self.assertTrue(converged)
+                assert converged
 
     def test_label_in_every_frame(self):
         # Every trajectory frame has the label, so restarts from the trajectory can be checked
         mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=5, calc_label="lj")
         frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"), index=":")
-        self.assertEqual(len(frames), 6)  # initial structure + 5 steps
+        assert len(frames) == 6  # initial structure + 5 steps
         for frame in frames:
-            self.assertEqual(frame.info["calc_label"], "lj")
+            assert frame.info["calc_label"] == "lj"
 
     def test_relax_all_from_defect_folder(self):
         # Run from within the defect folder (path="."), as with snb-run-ase
         os.chdir(os.path.join(self.cdte_dir, "v_Cd_0"))  # tearDown changes back
         results = mlip.relax_all(lj_calculator(), steps=1)
 
-        self.assertEqual(list(results), ["v_Cd_0"])
-        self.assertEqual(
-            sorted(results["v_Cd_0"]),
-            ["Bond_Distortion_-10.0%", "Bond_Distortion_0.0%", "Bond_Distortion_10.0%", "Dimer", "Unperturbed"],
-        )
+        assert list(results) == ["v_Cd_0"]
+        assert (sorted(results["v_Cd_0"]) == [
+            "Bond_Distortion_-10.0%",
+             "Bond_Distortion_0.0%",
+             "Bond_Distortion_10.0%",
+             "Dimer",
+             "Unperturbed"])
 
     def test_relax_all_from_distortion_folder(self):
         # Run from within a single distortion folder (path="."): the defect and distortion
@@ -279,8 +283,8 @@ class MlipTestCase(unittest.TestCase):
         with patch("builtins.print") as mock_print:
             results = mlip.relax_all(lj_calculator(), steps=1)
 
-        self.assertEqual(list(results), ["v_Cd_0"])
-        self.assertEqual(list(results["v_Cd_0"]), ["Bond_Distortion_10.0%"])
+        assert list(results) == ["v_Cd_0"]
+        assert list(results["v_Cd_0"]) == ["Bond_Distortion_10.0%"]
         # Printed messages use the folder name rather than "."
         mock_print.assert_any_call("Relaxing Bond_Distortion_10.0%...")
 
@@ -289,12 +293,12 @@ class MlipTestCase(unittest.TestCase):
         # folder should be relaxed
         results = mlip.relax_all(lj_calculator(), path=self.distorted_folder, steps=1)
 
-        self.assertEqual(list(results), ["v_Cd_0"])
-        self.assertEqual(list(results["v_Cd_0"]), ["Bond_Distortion_10.0%"])
-        self.assertTrue(os.path.isfile(os.path.join(self.distorted_folder, "ase_relaxed.xyz")))
+        assert list(results) == ["v_Cd_0"]
+        assert list(results["v_Cd_0"]) == ["Bond_Distortion_10.0%"]
+        assert os.path.isfile(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
         # Other distortion folders of the defect are not relaxed
         unperturbed_folder = os.path.join(self.cdte_dir, "v_Cd_0", "Unperturbed")
-        self.assertFalse(os.path.isfile(os.path.join(unperturbed_folder, "ase_relaxed.xyz")))
+        assert not os.path.isfile(os.path.join(unperturbed_folder, "ase_relaxed.xyz"))
 
     def test_relax_all_restores_working_directory(self):
         # relax_all changes into `path`, so check the working directory is changed back, both
@@ -302,14 +306,14 @@ class MlipTestCase(unittest.TestCase):
         start_dir = os.getcwd()
 
         mlip.relax_all(lj_calculator(), path=self.cdte_dir, steps=1)
-        self.assertEqual(os.getcwd(), start_dir)
+        assert os.getcwd() == start_dir
 
         empty_dir = os.path.join(self.tmp_dir, "empty")
         os.mkdir(empty_dir)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # "No distortion folders" warning
             mlip.relax_all(lj_calculator(), path=empty_dir)
-        self.assertEqual(os.getcwd(), start_dir)
+        assert os.getcwd() == start_dir
 
     def test_relax_all_no_folders(self):
         empty_dir = os.path.join(self.tmp_dir, "empty")
@@ -319,10 +323,10 @@ class MlipTestCase(unittest.TestCase):
             warnings.simplefilter("always")
             results = mlip.relax_all(lj_calculator(), path=empty_dir)
 
-        self.assertEqual(results, {})
-        self.assertTrue(
-            any("No distortion folders containing `input_structure.xyz` were found" in str(warning.message)
-                for warning in w)
+        assert results == {}
+        assert any(
+            "No distortion folders containing `input_structure.xyz` were found"
+            in str(warning.message) for warning in w
         )
 
     def test_relax_all_input_file(self):
@@ -338,12 +342,12 @@ class MlipTestCase(unittest.TestCase):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=1)
-        self.assertEqual(results, {})
-        self.assertTrue(any("`input_structure.xyz`" in str(warning.message) for warning in w))
+        assert results == {}
+        assert any("`input_structure.xyz`" in str(warning.message) for warning in w)
 
         # With input_file="start.xyz", all distortion folders are found and relaxed
         results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=1, input_file="start.xyz")
-        self.assertEqual(len(results["v_Cd_0"]), 5)
+        assert len(results["v_Cd_0"]) == 5
         for distortion in results["v_Cd_0"]:
-            self.assertTrue(os.path.isfile(os.path.join(defect_dir, distortion, "ase_relaxed.xyz")))
+            assert os.path.isfile(os.path.join(defect_dir, distortion, "ase_relaxed.xyz"))
 

@@ -26,11 +26,11 @@ def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu",head: str |
             )
             try:
                 from mace.calculators import MACECalculator, mace_mp
-            except ImportError:
+            except ImportError as err:
                 raise ImportError(
                     "MACE is not installed in this environment. Please install with "
                     "`pip install mace-torch`"
-                )
+                ) from err
 
             # head=None is fine for single-head models; MACE raises for multihead models without a head.
             if os.path.isfile(model):
@@ -45,11 +45,11 @@ def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu",head: str |
     if mlip == "nequip":
         try:
             from nequip.integrations.ase import NequIPCalculator
-        except ImportError:
+        except ImportError as err:
             raise ImportError(
                 "NequIP is not installed in this environment. Please install with "
                 "`pip install nequip`"
-            )
+            ) from err
 
         return NequIPCalculator.from_compiled_model(model, device=device)
 
@@ -181,8 +181,8 @@ def relax_distortion_folder(
         previous_fmax = np.linalg.norm(previous.get_forces(), axis=1).max()
         # Only warn for runs converged with a looser fmax (unconverged runs are just restarted)
         if previous.info.get("converged") and previous_fmax > fmax:
-            warnings.warn(f"Old {output_file} has fmax {previous_fmax:.4f}, which is greater than the current "
-                          f"criterion {fmax}. Rerunning...")
+            warnings.warn(f"Old {output_file} has fmax {previous_fmax:.4f}, which is greater than the "
+                          f"current criterion {fmax}. Rerunning...")
         if previous.info.get("converged") and previous_fmax < fmax:
             print(f"{folder_name} already converged, skipping...")
             return float(previous.get_potential_energy()), True
@@ -210,7 +210,7 @@ def relax_distortion_folder(
         raise ValueError(f"""
         Optimiser {optimiser} not found in ASE, see
         https://docs.ase-lib.org/ase/optimize.html#local-optimization for a valid list
-        """)
+        """) from None
     opt = opt_algo(atoms, logfile=folder / "ase_relax.log")
 
     def write_frame():
@@ -227,7 +227,11 @@ def relax_distortion_folder(
     atoms.info["converged"] = bool(opt.run(fmax=fmax, steps=steps))
 
     write(output_file, atoms, format="extxyz", columns=XYZ_COLUMNS)
-    status = f"converged after {opt.nsteps} steps" if atoms.info["converged"] else f"not converged after {steps} steps"
+
+    if atoms.info["converged"]:
+        status = f"converged after {opt.nsteps} steps"
+    else:
+        status = f"not converged after {steps} steps"
     print(f"{folder_name}: {status}")
     return float(atoms.get_potential_energy()), atoms.info["converged"]
 

@@ -233,7 +233,7 @@ def parse_energies(
 
     def parse_ase_energy(defect_dir, dist, energy, ase_out):
         """Parse ASE calculator energies from .xyz files."""
-        if os.path.exists(os.path.join(defect_dir, dist, "ase_relaxed.xyz")):  # Default SnB output filename
+        if os.path.exists(os.path.join(defect_dir, dist, "ase_relaxed.xyz")): # Default SnB output filename
             ase_out = os.path.join(defect_dir, dist, "ase_relaxed.xyz")
         elif os.path.exists(os.path.join(defect_dir, dist, filename)):
             ase_out = os.path.join(defect_dir, dist, filename)
