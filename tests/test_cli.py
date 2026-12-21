@@ -4030,7 +4030,7 @@ Chosen VASP error message: {error_string}
         assert result.exit_code == 0
         relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
         assert len(relaxed_files) == 5
-        assert all(file.startswith(f"{self.ASE_TEST_DIR}/v_Cd_0/") for file in relaxed_files)
+        assert all(file.startswith(os.path.join(self.ASE_TEST_DIR, "v_Cd_0", "")) for file in relaxed_files)
         shutil.rmtree(self.ASE_TEST_DIR)
 
         # Test running within a distortion folder, with --head: only that folder relaxed, and the
@@ -4044,7 +4044,7 @@ Chosen VASP error message: {error_string}
             "mace", "some/dir/foo.model", device="cpu", head="omat_pbe"
         )
         relaxed_files = glob.glob(f"{self.ASE_TEST_DIR}/**/ase_relaxed.xyz", recursive=True)
-        assert relaxed_files == [f"{self.ASE_TEST_DIR}/v_Cd_0/Dimer/ase_relaxed.xyz"]
+        assert relaxed_files == [os.path.join(self.ASE_TEST_DIR, "v_Cd_0", "Dimer", "ase_relaxed.xyz")]
         assert ase.io.read(relaxed_files[0]).info["calc_label"] == "mace:foo.model:omat_pbe"
         shutil.rmtree(self.ASE_TEST_DIR)
 
