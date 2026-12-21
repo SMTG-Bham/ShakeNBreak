@@ -41,7 +41,7 @@ def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu",head: str |
 
     if mlip == "nequip":
         try:
-            from nequip.ase import NequIPCalculator
+            from nequip.integrations.ase import NequIPCalculator
         except ImportError:
             raise ImportError("""NequIP is not installed in this environment. 
             Please install with `pip install nequip`""")

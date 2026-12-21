@@ -781,7 +781,7 @@ def run(submit_command, job_script, job_name_option, verbose):
     "--fmax",
     help="Force convergence criterion (eV/Å).",
     type=float,
-    default=0.05,
+    default=0.01,
     show_default=True,
 )
 
@@ -789,7 +789,7 @@ def run(submit_command, job_script, job_name_option, verbose):
     "--steps",
     help="Maximum number of optimiser steps.",
     type=int,
-    default=100,
+    default=300,
     show_default=True,
 )
 
