@@ -46,9 +46,7 @@ jobs:
           # TODO: temporary until doped v4 released; doped ``IO_refactor`` branch for this (SnB ``IO_refactor``)
           # branch, to switch back to doped ``develop`` once ``IO_refactor`` is merged there:
           git clone --depth 1 --branch IO_refactor https://github.com/SMTG-Bham/doped.git "$RUNNER_TEMP/doped"
-          # ``ase`` 3.29.0 sets ``ndarray.shape``, deprecated in NumPy 2.5, which the test config treats as an
-          # error; drop the ``numpy`` pin at the next ``ase`` release (TODO):
-          uv pip install --system -e ".[tests]" "$RUNNER_TEMP/doped" "numpy<2.5"
+          uv pip install --system -e ".[tests]" "$RUNNER_TEMP/doped"
 
       - name: Test
         run: |

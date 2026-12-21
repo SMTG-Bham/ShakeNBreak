@@ -5,10 +5,13 @@ FHI-aims, CASTEP and CP2K.
 
 import contextlib
 import datetime as dt
+import locale
 import os
+import re
 import warnings
 
 from ase.io import read
+from monty.io import reverse_readfile
 from monty.re import regrep
 from monty.serialization import dumpfn, loadfn
 from pymatgen.core.structure import Structure
@@ -16,6 +19,9 @@ from pymatgen.core.units import Energy
 from pymatgen.io.ase import AseAtomsAdaptor
 
 aaa = AseAtomsAdaptor()
+
+# A YAML comment keeps the energy dictionary compatible with existing readers.
+_CASTEP_CACHE_MARKER = "# ShakeNBreak CASTEP: last SCF energy (eV)"
 
 
 def parse_energies(
@@ -45,7 +51,7 @@ def parse_energies(
             Filename of the output file, if different from the ShakeNBreak defaults
             that are defined in the default input files:
             (i.e. vasp: "OUTCAR", cp2k: "relax.out", espresso: "espresso.out",
-            castep: "\*.castep", fhi-aims: "aims.out")
+            castep: "\*.castep" (or "\*.castep.gz"), fhi-aims: "aims.out")
             Defaults to the ``ShakeNBreak`` default filenames.
         verbose (:obj:`bool`):
             If True, print information about renamed/saved-over files.
@@ -90,33 +96,31 @@ def parse_energies(
             sorted_energies_dict["Dimer"] = defect_energies_dict["Dimer"]
         return sorted_energies_dict
 
-    def save_file(energies, defect, path, verbose=False):
+    def save_file(energies):
         """Save yaml file with final energies for each distortion."""
-        # File to write energies to
-        filename = f"{path}/{defect}/{defect}.yaml"
-        # Check if previous version of file exists
-        if os.path.exists(filename):
-            old_file = loadfn(filename)
-            if old_file != energies:
-                current_datetime = dt.datetime.now().strftime("%Y-%m-%d-%H-%M")
-                if verbose:
-                    print(
-                        f"Moving old {filename} to "
-                        f"{filename.replace('.yaml', '')}_{current_datetime}.yaml "
-                        "to avoid overwriting"
-                    )
-                os.replace(
-                    filename, f"{filename.replace('.yaml', '')}_{current_datetime}.yaml"
-                )  # Keep copy of old file
-                dumpfn(energies, filename)
-        else:
-            dumpfn(energies, filename)
+        if os.path.exists(energies_file):
+            if not legacy_castep and loadfn(energies_file) == energies:
+                return
+            # Preserve the original CASTEP backup even if another run finishes in the same minute.
+            time_format = "%Y-%m-%d-%H-%M-%S-%f" if is_castep else "%Y-%m-%d-%H-%M"
+            timestamp = dt.datetime.now().strftime(time_format)
+            backup = f"{defect_dir}/{defect}_{timestamp}.yaml"
+            if verbose:
+                print(f"Moving old {energies_file} to {backup} to avoid overwriting")
+            os.replace(energies_file, backup)
+
+        dumpfn(energies, energies_file)
+        if is_castep:
+            with open(energies_file, "a", encoding="utf-8") as f:
+                f.write(f"{_CASTEP_CACHE_MARKER}\n")
 
     def parse_vasp_energy(defect_dir, dist, energy, outcar):
         """Parse VASP energy from ``OUTCAR`` file."""
         converged = False
         if os.path.exists(os.path.join(defect_dir, dist, "OUTCAR")):
             outcar = os.path.join(defect_dir, dist, "OUTCAR")
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
+            outcar = os.path.join(defect_dir, dist, filename)
         if outcar:  # regrep faster than using Outcar/vasprun class
             with contextlib.suppress(IndexError):
                 energy = _match(outcar, r"entropy=.*energy\(sigma->0\)\s+=\s+([\d\-\.]+)")[0][0][
@@ -131,7 +135,7 @@ def parse_energies(
         """Parse Quantum Espresso energy from ``espresso.out`` file."""
         if os.path.exists(os.path.join(defect_dir, dist, "espresso.out")):  # default SnB output filename
             espresso_out = os.path.join(defect_dir, dist, "espresso.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             espresso_out = os.path.join(defect_dir, dist, filename)
         if espresso_out:
             energy_in_Ry = _match(espresso_out, r"!    total energy\s+=\s+([\d\-\.]+)")
@@ -145,34 +149,56 @@ def parse_energies(
         converged = False
         if os.path.exists(os.path.join(defect_dir, dist, "relax.out")):
             cp2k_out = os.path.join(defect_dir, dist, "relax.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             cp2k_out = os.path.join(defect_dir, dist, filename)
         if cp2k_out:
             converged = _match(cp2k_out, "GEOMETRY OPTIMIZATION COMPLETED")  # check if ionic
             # relaxation is converged
             energy_in_Ha = _match(cp2k_out, r"Total energy:\s+([\d\-\.]+)")  # Energy of first
             # match in Hartree
-            energy = float(Energy(energy_in_Ha[0][0][0], "Ha").to("eV"))
+            if energy_in_Ha:
+                energy = float(Energy(energy_in_Ha[0][0][0], "Ha").to("eV"))
+            else:
+                warnings.warn(
+                    f"No energy found in {cp2k_out} (e.g. calculation only just started), skipping"
+                )
         return converged, energy, cp2k_out
 
     def parse_castep_energy(defect_dir, dist, energy, castep_out):
         """Parse CASTEP energy from .castep file."""
         converged = False
-        output_files = [file for file in os.listdir(f"{defect_dir}/{dist}") if ".castep" in file]
+        output_files = sorted(  # prefer uncompressed output, if both present
+            (
+                file
+                for file in os.listdir(f"{defect_dir}/{dist}")
+                if file.endswith((".castep", ".castep.gz"))
+            ),
+            key=lambda file: file.endswith(".gz"),
+        )
         if output_files and os.path.exists(f"{defect_dir}/{dist}/{output_files[0]}"):
             castep_out = f"{defect_dir}/{dist}/{output_files[0]}"
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             castep_out = os.path.join(defect_dir, dist, filename)
         if castep_out:
-            # check if ionic relaxation is converged
-            # Convergence string deduced from:
-            # https://www.tcm.phy.cam.ac.uk/castep/Geom_Opt/node20.html
-            # and https://gitlab.mpcdf.mpg.de/nomad-lab/parser-castep/-/
-            # blob/master/test/examples/TiO2-geom.castep
-            converged = _match(castep_out, "Geometry optimization completed successfully.")
-            energy = _match(castep_out, r"Final Total Energy\s+([\d\-\.]+)")[0][0][
-                0
-            ]  # Energy of first match in eV
+            # Read backwards through the latest run (outputs are appended to on restart), taking the
+            # last SCF energy (E-0.5TS with smearing, dispersion-corrected with SEDC).
+            energy_pattern = re.compile(
+                r"(?:Final energy(?:, E)?|NB est\. 0K energy \(E-0\.5TS\)|Dispersion corrected final "
+                r"energy\*(?:, Ecor)?|NB dispersion corrected est\. 0K energy\* \(Ecor-0\.5TS\))"
+                r"\s+=\s+([\d\-\.Ee+]+)",
+            )
+            with contextlib.suppress(OSError, EOFError, UnicodeDecodeError):
+                for line in reverse_readfile(castep_out):
+                    if "Welcome to" in line and "CASTEP" in line:
+                        break  # start of the latest run
+                    if "Geometry optimization completed successfully" in line:
+                        converged = True
+                    if energy is None and (match := energy_pattern.search(line)):
+                        energy = match.group(1)
+            if energy is None:
+                warnings.warn(
+                    f"No energy found in {castep_out} (e.g. calculation only just started), skipping"
+                )
         return converged, energy, castep_out
 
     def parse_fhi_aims_energy(defect_dir, dist, energy, aims_out):
@@ -180,7 +206,7 @@ def parse_energies(
         converged = False
         if os.path.exists(os.path.join(defect_dir, dist, "aims.out")):
             aims_out = os.path.join(defect_dir, dist, "aims.out")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             aims_out = os.path.join(defect_dir, dist, filename)
         if aims_out:
             converged = _match(aims_out, "converged.")  # check if ionic relaxation is converged
@@ -233,14 +259,22 @@ def parse_energies(
     ]
 
     # load previously-parsed energies file if present
-    energies_file = f"{path}/{defect}/{defect}.yaml"
+    energies_file = f"{defect_dir}/{defect}.yaml"
+    is_castep = code.lower() == "castep"
+    legacy_castep = False
+    prev_energies_dict = {}
     if os.path.exists(energies_file):
-        try:
-            prev_energies_dict, _, _ = _sort_data(energies_file, verbose=False)
-        except Exception:
-            prev_energies_dict = {}
-    else:
-        prev_energies_dict = {}
+        if is_castep:
+            with open(energies_file, encoding="utf-8") as f:
+                legacy_castep = _CASTEP_CACHE_MARKER not in f.read().splitlines()
+        if legacy_castep:
+            warnings.warn(
+                f"Ignoring {energies_file}: CASTEP energies parsed before v3.4.5 may be missing "
+                "exponents. Restore all CASTEP outputs and re-parse to include missing distortions."
+            )
+        else:
+            with contextlib.suppress(Exception):
+                prev_energies_dict = _sort_data(energies_file, verbose=False)[0] or {}
 
     # Parse energies and write them to file
     for dist in dist_dirs:
@@ -258,7 +292,7 @@ def parse_energies(
             converged, energy, outcar = parse_espresso_energy(defect_dir, dist, energy, outcar)
         elif code.lower() == "cp2k":
             converged, energy, outcar = parse_cp2k_energy(defect_dir, dist, energy, outcar)
-        elif code.lower() == "castep":
+        elif is_castep:
             converged, energy, outcar = parse_castep_energy(defect_dir, dist, energy, outcar)
         elif code.lower() in ["fhi-aims", "fhi_aims", "fhiaims"]:
             converged, energy, outcar = parse_fhi_aims_energy(defect_dir, dist, energy, outcar)
@@ -277,6 +311,10 @@ def parse_energies(
             if not converged:
                 print(f"{dist} for {defect} is not fully relaxed")
 
+        elif is_castep and outcar:
+            # The current run has no energy yet. Don't restore a previous run's value below.
+            prev_energies_dict.get("distortions", {}).pop(dist_name, None)
+            prev_energies_dict.pop(dist_name, None)
         elif not outcar:
             # check if energy not found, but was previously parsed, then add to dict
             if dist_name in prev_energies_dict:
@@ -372,8 +410,8 @@ def parse_energies(
                         )
 
     energies = sort_energies(energies)
-    if energies and energies != {"distortions": {}}:
-        save_file(energies, defect, path, verbose=verbose)
+    if energies != {"distortions": {}} or (is_castep and os.path.exists(energies_file)):
+        save_file(energies)
 
     return energies_file
 
@@ -492,6 +530,23 @@ def parse_structure(
 
 
 # Parse code input files
+def _read_input_file_lines(path: str) -> list:
+    """
+    Read the lines of a user input file, skipping any byte-order mark (BOM,
+    e.g. from Windows editors) and falling back to the locale encoding if
+    not UTF-8 (e.g. files written by ASE on Windows).
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return f.readlines()
+    except UnicodeDecodeError:  # getencoding (Python >= 3.11) also gives the locale encoding in UTF-8 mode
+        encoding = (
+            locale.getencoding() if hasattr(locale, "getencoding") else locale.getpreferredencoding(False)
+        )
+        with open(path, encoding=encoding) as f:
+            return f.readlines()
+
+
 def parse_qe_input(path: str) -> dict:
     """
     Parse the input file of Quantum Espresso and return it as a dictionary
@@ -518,8 +573,7 @@ def parse_qe_input(path: str) -> dict:
         "ATOMIC_FORCES",
         "SOLVENTS",
     ]
-    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
-        lines = f.readlines()
+    lines = _read_input_file_lines(path)
     params = {}
     for raw_line in lines:
         line = raw_line.strip().partition("#")[0]  # ignore in-line comments
@@ -571,8 +625,7 @@ def parse_fhi_aims_input(path: str) -> dict:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File {path} does not exist!")
-    with open(path, encoding="utf-8-sig") as f:  # -sig: skip any BOM (e.g. from Windows editors)
-        lines = f.readlines()
+    lines = _read_input_file_lines(path)
     params = {}
     for raw_line in lines:
         line = raw_line.strip().partition("#")[0]  # ignore in-line comments

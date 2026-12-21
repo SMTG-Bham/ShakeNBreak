@@ -14,7 +14,7 @@ from doped.utils.plotting import format_defect_name
 from pymatgen.core.structure import Structure
 
 from shakenbreak import analysis
-from shakenbreak.io import parse_energies, parse_structure
+from shakenbreak.io import _read_input_file_lines, parse_energies, parse_structure
 
 
 def _format_distortion_directory_name(
@@ -995,8 +995,9 @@ def _copy_espresso_files(
         # Parse input parameters from file and update structural info with
         # new distorted structure
         # ase/pymatgen dont support this
-        with open(f"{output_path}/{defect_species}/Unperturbed/{input_filename}", encoding="utf-8") as f:
-            params = f.read()  # Read input parameters
+        params = "".join(  # Read input parameters
+            _read_input_file_lines(f"{output_path}/{defect_species}/Unperturbed/{input_filename}")
+        )
         # Write distorted structure in QE format, to then update input file
         atoms = distorted_structure.to_ase_atoms()
         ase_write(
@@ -1021,11 +1022,11 @@ def _copy_espresso_files(
                 subfolders_with_input_files.append(subfolder)
                 break
         if len(subfolders_with_input_files) > 0:
-            with open(
-                f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}",
-                encoding="utf-8",
-            ) as f:
-                params = f.read()  # Read input parameters
+            params = "".join(  # Read input parameters
+                _read_input_file_lines(
+                    f"{output_path}/{defect_species}/{subfolders_with_input_files[0]}/{input_filename}"
+                )
+            )
             # Write distorted structure in QE format, to then update input file
             atoms = distorted_structure.to_ase_atoms()
             ase_write(
@@ -1252,14 +1253,21 @@ def write_groundstate_structure(
 
         if energies_file is None:
             warnings.warn(
-                f"Energies file {energies_file} could not be parsed for {defect_species}, skipping this "
-                f"defect species"
+                f"Energies could not be parsed for {defect_species} in {output_path}/{defect_species}, "
+                f"skipping this defect species"
             )
             return
         defect_species = energies_file.rsplit("/", 1)[-1].replace(".yaml", "")  # in case '+' removed
 
         # Get ground state distortion
         _, _, gs_distortion = analysis._sort_data(energies_file=energies_file, verbose=False)
+        if gs_distortion is None:  # no energies parsed (e.g. calculations not yet run, or failed)
+            warnings.warn(
+                f"No energies could be parsed for {defect_species} in {output_path}/{defect_species}, "
+                f"so cannot determine the ground state structure; skipping this defect species. If not "
+                f"using VASP, first parse the energies with `snb-parse --code <code>`."
+            )
+            return
 
         bond_distortion = analysis._get_distortion_filename(gs_distortion)
 

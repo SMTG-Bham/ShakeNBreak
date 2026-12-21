@@ -40,9 +40,7 @@ jobs:
       - name: Install dependencies
         run: |
           sleep 300  # wait 5 minutes for PyPI to update with the new release
-          # ``ase`` 3.29.0 sets ``ndarray.shape``, deprecated in NumPy 2.5, which the test config treats as an
-          # error; drop the ``numpy`` pin at the next ``ase`` release (TODO):
-          pip install shakenbreak[tests] "numpy<2.5"  # install only from PyPI
+          pip install shakenbreak[tests]  # install only from PyPI
 
       - name: Test
         run: |
