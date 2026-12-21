@@ -1400,18 +1400,19 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
 @click.option(
     "--groundstate_filename",
     "-gsf",
-    help="File name to save the ground state structure as.",
+    help="File name to save the ground state structure as. If unset, the default file "
+    "name for --code will be used (e.g. 'POSCAR' for VASP, "
+    "'input_structure.xyz' for ASE)",
     type=str,
-    default="POSCAR",
-    show_default=True,
+    default=None,
 )
 @click.option(
     "--structure_filename",
     "-sf",
-    help="File name of the output structures/files.",
+    help="File name of the output structures/files. If unset, the default output "
+    "file for --code will be used (e.g. 'CONTCAR' for VASP, 'ase_relaxed.xyz' for ASE)",
     type=str,
-    default="CONTCAR",
-    show_default=True,
+    default=None,
 )
 @click.option(
     "--path",
@@ -1422,7 +1423,7 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
 )
 @click.option(
     "--code",
-    help = "Code to generate relaxation input files for. "
+    help = "Code used to run the geometry optimisations. "
     "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims', 'ase'.",
     default = "VASP",
     type = str,
@@ -1449,9 +1450,10 @@ def groundstate(
     ``directory``) is created with the ground state structure (named
     ``groundstate_filename``) for each defect present in the specified path (if ``path`` is
     the top-level directory) or for the current defect if run within a defect folder.
-    If the name of the structure/output files is not specified, the code assumes ``CONTCAR``
-    (e.g. geometry optimisations performed with VASP). If using a different code,
-    please specify the name of the structure/output files.
+    If the name of the structure/output files is not specified, the default output file
+    for ``--code`` is used (e.g. ``CONTCAR`` for VASP, ``ase_relaxed.xyz`` for ASE).
+    If ``groundstate_filename`` is not set, a default name for ``--code`` is used
+    (e.g. ``POSCAR`` for VASP, ``input_structure.xyz`` for ASE).
     """
     from shakenbreak.energy_lowering_distortions import write_groundstate_structure  # avoid slow imports
 

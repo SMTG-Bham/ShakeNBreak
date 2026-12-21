@@ -16,7 +16,7 @@ from doped.utils.plotting import format_defect_name
 from pymatgen.core.structure import Structure
 
 from shakenbreak import analysis
-from shakenbreak.io import parse_energies, parse_structure
+from shakenbreak.io import parse_energies, parse_structure, DEFAULT_STRUCTURE_FILENAMES
 
 
 def _format_distortion_directory_name(
@@ -1262,15 +1262,16 @@ def write_groundstate_structure(
     all: bool = True,
     output_path: str = ".",
     groundstate_folder: str | None = None,
-    groundstate_filename: str = "groundstate_POSCAR",
+    groundstate_filename: str | None = None,
     code: str = "vasp",
-    structure_filename: str = "CONTCAR",
+    structure_filename: str | None = None,
     verbose: bool = False,
 ) -> None:
     """
     Writes the groundstate structure of each defect (if ``all=True``, default)
     to the corresponding defect folder, with an optional name
-    (default "groundstate_POSCAR"), to then run continuation calculations.
+    (default set by ``code``, e.g. "groundstate_POSCAR" for VASP),
+    to then run continuation calculations.
 
     Args:
         all (:obj:`bool`):
@@ -1288,20 +1289,24 @@ def write_groundstate_structure(
             Name of the directory to write the groundstate structure to.
             (Default: None (ground state structure is written to the root
             defect directory))
-        groundstate_filename (:obj:`str`):
+        groundstate_filename (:obj:`str`, optional):
             Name of the file to write the groundstate structure to.
-            The structure file is copied unchanged, so use a matching
-            name for codes other than VASP (e.g. "groundstate.xyz" for ASE).
-            (Default: "groundstate_POSCAR")
+            The structure file is copied unchanged. If not set, a default
+            name for ``code`` is used: the input structure name if
+            ``groundstate_folder`` is set (e.g. "POSCAR" for VASP,
+            "input_structure.xyz" for ASE), otherwise prefixed with
+            "groundstate_" (e.g. "groundstate_POSCAR").
+            (Default: None)
         code (:obj:`str`, optional):
             Code used for the geometry relaxations, used to parse the
             energies. Supported code names are: "vasp", "espresso", "cp2k",
             "castep", "fhi-aims" and "ase" (case insensitive).
             (Default: "vasp")
-        structure_filename (:obj:`str`):
-            Name of the file to read the structure from. Must be set for
-            codes other than VASP, e.g. "ase_relaxed.xyz" for ASE.
-            (Default: "CONTCAR")
+        structure_filename (:obj:`str`, optional):
+            Name of the file to read the structure from. If not set, the
+            default output file for ``code`` is used (e.g. "CONTCAR" for
+            VASP, "ase_relaxed.xyz" for ASE).
+            (Default: None)
         verbose (:obj:`bool`):
             Whether to print additional information about the generated folders.
             (Default: False)
@@ -1321,6 +1326,25 @@ def write_groundstate_structure(
     ):
         if verbose:
             print(f"Parsing {defect_species}...")
+
+        # Default ground state file name for each code: the input structure name where the copied
+        # file can be used directly as one, otherwise the name of the copied output file
+        DEFAULT_GS_FILENAMES = {
+            "vasp": "POSCAR",
+            "espresso": "espresso.out",
+            "cp2k": "cp2k.restart",
+            "fhi-aims": "geometry.in",
+            "castep": "castep.castep",
+            "ase": "input_structure.xyz",
+        }
+
+        if not structure_filename:
+            structure_filename = DEFAULT_STRUCTURE_FILENAMES.get(code.lower())
+        if not groundstate_filename:
+            groundstate_filename = DEFAULT_GS_FILENAMES.get(code.lower())
+            # Without a groundstate folder, file is written to the defect folder
+            if not groundstate_folder:
+                groundstate_filename = f"groundstate_{groundstate_filename}"
 
         energies_file = f"{output_path}/{defect_species}/{defect_species}.yaml"
         with warnings.catch_warnings():

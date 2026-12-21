@@ -17,6 +17,15 @@ from pymatgen.io.ase import AseAtomsAdaptor
 
 aaa = AseAtomsAdaptor()
 
+DEFAULT_STRUCTURE_FILENAMES = {
+    "vasp": "CONTCAR",
+    "espresso": "espresso.out",
+    "cp2k": "cp2k.restart",
+    "fhi-aims": "geometry.in.next_step",
+    "castep": "castep.castep",
+    "ase": "ase_relaxed.xyz",
+}
+
 
 def parse_energies(
     defect: str,
@@ -464,11 +473,11 @@ def read_structure_w_ase(
 def parse_structure(
     code: str,
     structure_path: str,
-    structure_filename: str,
+    structure_filename: str | None = None,
 ) -> Structure | str:
     """
     Parses the output structure from different codes (VASP, CP2K, Quantum Espresso,
-    CATSEP, FHI-aims, ase) and converts it to a ``pymatgen`` ``Structure`` object.
+    CASTEP, FHI-aims, ase) and converts it to a ``pymatgen`` ``Structure`` object.
 
     Args:
         code (:obj:`str`):
@@ -492,25 +501,13 @@ def parse_structure(
         :obj:`Structure`:
             ``pymatgen`` ``Structure`` object
     """
+    if not structure_filename:
+        structure_filename = DEFAULT_STRUCTURE_FILENAMES.get(code.lower())
+
+    filepath = f"{structure_path}/{structure_filename}"
     if code.lower() == "vasp":
-        if not structure_filename:
-            structure_filename = "CONTCAR"
-        structure = read_vasp_structure(f"{structure_path}/{structure_filename}")
-    else:
-        if code.lower() == "espresso" and not structure_filename:
-            structure_filename = "espresso.out"
-        elif code.lower() == "cp2k" and not structure_filename:
-            structure_filename = "cp2k.restart"
-        elif code.lower() == "fhi-aims" and not structure_filename:
-            structure_filename = "geometry.in.next_step"
-        elif code.lower() == "castep" and not structure_filename:
-            structure_filename = "castep.castep"
-        elif code.lower() == "ase" and not structure_filename:
-            structure_filename = "ase_relaxed.xyz"
-
-        structure = read_structure_w_ase(f"{structure_path}/{structure_filename}")
-    return structure
-
+        return read_vasp_structure(filepath)
+    return read_structure_w_ase(filepath)
 
 # Parse code input files
 def parse_qe_input(path: str) -> dict:
