@@ -3867,7 +3867,11 @@ Chosen VASP error message: {error_string}
         # Only the ASE input structure is written (no VASP files)
         assert os.listdir(dist_folder) == ["input_structure.xyz"]
         atoms = ase.io.read(f"{dist_folder}/input_structure.xyz")
-        assert atoms.info == {"charge": 0, "spin": 1}  # even electron count: singlet
+        assert atoms.info == {  # even electron count: singlet
+            "charge": 0,
+            "distortion": "Bond_Distortion_-30.0%",
+            "spin": 1,
+        }
         assert "oxi_states" not in atoms.arrays
 
     def test_analyse_ase(self):
@@ -3892,7 +3896,11 @@ Chosen VASP error message: {error_string}
 
         # v_Cd_0 energy-lowering distortion written for v_Cd_+1, with its own charge and spin
         new_input = f"{self.ASE_TEST_DIR}/v_Cd_+1/Bond_Distortion_-10.0%_from_0/input_structure.xyz"
-        assert ase.io.read(new_input).info == {"charge": 1, "spin": 2}
+        assert ase.io.read(new_input).info == {
+            "charge": 1,
+            "distortion": "Bond_Distortion_-10.0%_from_0",
+            "spin": 2,
+        }
         assert not os.path.exists(f"{self.ASE_TEST_DIR}/v_Cd_0/Bond_Distortion_-10.0%_from_+1")
 
     def test_groundstate_ase(self):

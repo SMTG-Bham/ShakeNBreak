@@ -1171,8 +1171,13 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
                 tmp_dir, "v_Cd_+1", "Bond_Distortion_-10.0%_from_0", "input_structure.xyz"
             )
             atoms = ase.io.read(new_input)
-            # Target charge, spin from the target's Unperturbed, and no stale output info
-            assert atoms.info == {"charge": 1, "spin": 2}
+            # Target charge, new folder name, spin from the target's Unperturbed, and no stale
+            # output info
+            assert atoms.info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+                "spin": 2,
+            }
             assert "oxi_states" not in atoms.arrays
             # No other files (e.g. the Unperturbed ase_relaxed.xyz output) copied over
             assert os.listdir(os.path.dirname(new_input)) == ["input_structure.xyz"]
@@ -1192,7 +1197,10 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
                     low_energy_defects, output_path=tmp_dir, code="ase"
                 )
             assert any("spin will not be set" in str(warning.message) for warning in w)
-            assert ase.io.read(new_input).info == {"charge": 1}
+            assert ase.io.read(new_input).info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+            }
 
     def test_get_energy_lowering_distortions_ase(self):
         """Test get_energy_lowering_distortions() with code="ase", writing the retest inputs."""
@@ -1235,7 +1243,11 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             new_input = os.path.join(
                 tmp_dir, "v_Cd_+1", "Bond_Distortion_-10.0%_from_0", "input_structure.xyz"
             )
-            assert ase.io.read(new_input).info == {"charge": 1, "spin": 2}
+            assert ase.io.read(new_input).info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+                "spin": 2,
+            }
 
     def test_write_groundstate_structure_ase(self):
         """Test write_groundstate_structure() with code="ase" (energies not parsed beforehand)."""

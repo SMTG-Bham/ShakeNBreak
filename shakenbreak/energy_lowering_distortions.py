@@ -1220,10 +1220,12 @@ def _copy_ase_files(
     Write the distorted structure to ``input_filename`` (default ``input_structure.xyz``)
     in ``distorted_dir``, for testing with ASE in the charge state of ``defect_species``.
 
-    ``atoms.info["charge"]`` is set to ``charge``, and ``atoms.info["spin"]`` is copied
-    from an existing ``input_filename`` of ``defect_species`` (left out, with a warning,
-    if none is found). Any other ``info`` keys carried over from the structure's original
-    relaxation (charge, spin, ``converged``, ``calc_label``) are removed.
+    ``atoms.info["charge"]`` is set to ``charge``, ``atoms.info["distortion"]`` to the
+    name of ``distorted_dir`` (e.g. "Bond_Distortion_-10.0%_from_0"), and
+    ``atoms.info["spin"]`` is copied from an existing ``input_filename`` of
+    ``defect_species`` (left out, with a warning, if none is found). Any other ``info``
+    keys carried over from the structure's original relaxation (charge, spin,
+    distortion, ``converged``, ``calc_label``) are removed.
     """
 
     if not input_filename:
@@ -1231,8 +1233,9 @@ def _copy_ase_files(
 
     atoms = distorted_structure.to_ase_atoms()
     atoms.arrays.pop("oxi_states", None)
-    atoms.info = {} # remove charge/spin/converged/calc_label from old structure
+    atoms.info = {} # remove charge/spin/distortion/converged/calc_label from old structure
     atoms.info["charge"] = charge
+    atoms.info["distortion"] = Path(distorted_dir).name  # e.g. Bond_Distortion_-10.0%_from_0
 
     # Look for charge/spin of input_structure.xyz in new charge state
     target_inputs = sorted(Path(output_path, defect_species).glob(f"*/{input_filename}"))

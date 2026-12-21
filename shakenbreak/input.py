@@ -2984,8 +2984,8 @@ class Distortions:
         and the spin multiplicity (2S+1) in ``atoms.info["spin"]``. By default,
         the multiplicity is the lowest value allowed by the number of electrons
         (1 if even, 2 if odd), unless set with ``spin``. These are the keys read
-        by ASE calculators for charge/spin-aware models (e.g. MACE). Oxidation
-        states are not written.
+        by ASE calculators for charge/spin-aware models (e.g. MACE-POLAR), but otherwise
+        ignored by charge/spin unaware models.
 
         See the ``Distortions.apply_distortions()`` docstring for info on
         the distortion generation approach.
@@ -3028,23 +3028,22 @@ class Distortions:
             atoms = AseAtomsAdaptor.get_atoms(struct)
             atoms.arrays.pop("oxi_states", None) # Remove oxidation states from .xyz file
             atoms.info["charge"] = charge
-            nelm = atoms.get_atomic_numbers().sum() - charge
+            atoms.info['distortion'] = Path(folder_path).name
+            nelect = atoms.get_atomic_numbers().sum() - charge
             defect_name = Path(folder_path).parent.name
 
             # Default: lowest spin multiplicity (2S+1) allowed by the electron count
-            # (matching convention for MACE-OMol, UMA, etc.)
-            # Note: MACE-POLAR uses ['total_spin'] instead.
-            default_spin = 1 if nelm % 2 == 0 else 2
+            default_spin = 1 if nelect % 2 == 0 else 2
             atoms.info["spin"] = default_spin
 
             # Override with user-specified multiplicity, if physically valid
             if defect_name in spin:
                 user_spin = spin[defect_name]
-                if user_spin >= 1 and (user_spin - 1) % 2 == nelm % 2:
+                if user_spin >= 1 and (user_spin - 1) % 2 == nelect % 2:
                     atoms.info["spin"] = user_spin
                 else:
                     warnings.warn(
-                        f"Spin multiplicity {user_spin} for {defect_name} with {nelm} electrons is "
+                        f"Spin multiplicity {user_spin} for {defect_name} with {nelect} electrons is "
                         f"invalid (must be >= 1, odd for even electron counts and even for odd). "
                         f"Using default value of {default_spin} instead."
                     )

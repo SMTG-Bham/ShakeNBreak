@@ -1,5 +1,5 @@
 63
-Lattice="13.086768 0.0 0.0 0.0 13.086768 0.0 0.0 0.0 13.086768" Properties=species:S:1:pos:R:3 charge=0 spin=1 pbc="T T T"
+Lattice="13.086768 0.0 0.0 0.0 13.086768 0.0 0.0 0.0 13.086768" Properties=species:S:1:pos:R:3 charge=0 distortion=Bond_Distortion_30.0% spin=1 pbc="T T T"
 Cd       0.15432893       0.16516337       6.61512285
 Cd       0.30434114       6.43210651       0.18502467
 Cd      -0.06993495       6.46282021       6.31089811
