@@ -181,6 +181,12 @@ class IoTestCase(unittest.TestCase):
             atoms.info["converged"] = False
             ase.io.write(relaxed_file, atoms, format="extxyz")
 
+            # No energy in the file: skipped, instead of raising an error
+            relaxed_file = os.path.join(defect_dir, "Bond_Distortion_10.0%", "ase_relaxed.xyz")
+            atoms = ase.io.read(relaxed_file)
+            atoms.calc = None
+            ase.io.write(relaxed_file, atoms, format="extxyz")
+
             stdout = std_io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 parse_energies("v_Cd_0", tmp_dir, code="ase")
@@ -188,7 +194,7 @@ class IoTestCase(unittest.TestCase):
             assert "Dimer for v_Cd_0 is not fully relaxed" in stdout.getvalue()
             assert "Bond_Distortion_0.0% for v_Cd_0 is not fully relaxed" not in stdout.getvalue()
             assert loadfn(os.path.join(defect_dir, "v_Cd_0.yaml")) == {
-                "distortions": {-0.1: -101.0, 0.0: -100.2, 0.1: -100.1, "Dimer": -100.3},
+                "distortions": {-0.1: -101.0, 0.0: -100.2, "Dimer": -100.3},
                 "Unperturbed": -100.0,
             }
 

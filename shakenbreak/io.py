@@ -213,7 +213,10 @@ def parse_energies(
             ase_out = os.path.join(defect_dir, dist, filename)
         if ase_out:
             atoms = read(ase_out)
-            energy = atoms.get_potential_energy()
+            energy = None  # no calculator: no energy in the file
+            if atoms.calc is not None:
+                # Stored energy only (no calculation attempted); None if the file has no energy
+                energy = atoms.calc.get_property("energy", atoms, allow_calculation=False)
             converged = atoms.info.get("converged", True) # assume converged if flag not present
         else:
             converged = False
