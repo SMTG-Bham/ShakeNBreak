@@ -814,9 +814,10 @@ def run_ase(
     """
     Relax distortion folders with an MLIP via ASE. Runs the relaxations directly.
 
-    When run within a distortion folder (containing ``input_structure.xyz``), only that folder is
-    relaxed. When run within a defect folder, its distortion folders are relaxed. Otherwise,
-    the distortion folders of all defect folders in the current directory are relaxed.
+    If ``path`` (default: current directory) is a distortion folder (containing
+    ``input_structure.xyz``), only that folder is relaxed. If it is a defect folder, its
+    distortion folders are relaxed. Otherwise, the distortion folders of all defect folders
+    in ``path`` are relaxed.
     """
     from shakenbreak.mlip import _load_mlip_calculator, relax_all
 
@@ -826,7 +827,7 @@ def run_ase(
     model_name = os.path.basename(model)
     calc_label = f"{mlip}:{model_name}" + (f":{head}" if head else "")
 
-    # Finds and relaxes the distortion folders from the current directory (warns if none found)
+    # Finds and relaxes the distortion folders from ``path`` (warns if none found)
     relax_all(
         calc=calc,
         path=path,
