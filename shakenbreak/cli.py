@@ -793,10 +793,19 @@ def run(submit_command, job_script, job_name_option, verbose):
     show_default=True,
 )
 
+@click.option(
+    "--path",
+    "-p",
+    help="Path to the top-level directory containing the defect folder(s). Defaults to current directory.",
+    type=click.Path(exists=True, dir_okay=True),
+    default=".",
+)
+
 def run_ase(
             mlip: str,
             model: str,
             head: str | None,
+            path: str,
             optimiser: str,
             fmax: float,
             steps: int,
@@ -819,7 +828,8 @@ def run_ase(
 
     # Finds and relaxes the distortion folders from the current directory (warns if none found)
     relax_all(
-        calc,
+        calc=calc,
+        path=path,
         optimiser=optimiser,
         fmax=fmax,
         steps=steps,
