@@ -322,7 +322,7 @@ def parse_energies(
             converged, energy, outcar = parse_castep_energy(defect_dir, dist, energy, outcar)
         elif code.lower() in ["fhi-aims", "fhi_aims", "fhiaims"]:
             converged, energy, outcar = parse_fhi_aims_energy(defect_dir, dist, energy, outcar)
-        elif code.lower() == 'ase':
+        elif code.lower() == "ase":
             converged, energy, outcar = parse_ase_energy(defect_dir, dist, energy, outcar)
 
         if _format_distortion_names(dist) != "Label_not_recognized":

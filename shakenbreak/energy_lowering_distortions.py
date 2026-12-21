@@ -10,13 +10,19 @@ import warnings
 from pathlib import Path
 
 import pandas as pd
-from ase.io import write as ase_write
 from ase.io import read
+from ase.io import write as ase_write
 from doped.utils.plotting import format_defect_name
 from pymatgen.core.structure import Structure
 
 from shakenbreak import analysis
-from shakenbreak.io import _read_input_file_lines, parse_energies, parse_structure,  DEFAULT_STRUCTURE_FILENAMES
+from shakenbreak.io import (
+    DEFAULT_STRUCTURE_FILENAMES,
+    _read_input_file_lines,
+    parse_energies,
+    parse_structure,
+)
+
 
 def _format_distortion_directory_name(
     distorted_distortion: str,
@@ -1227,7 +1233,6 @@ def _copy_ase_files(
     keys carried over from the structure's original relaxation (charge, spin,
     distortion, ``converged``, ``calc_label``) are removed.
     """
-
     if not input_filename:
         input_filename = "input_structure.xyz"
 

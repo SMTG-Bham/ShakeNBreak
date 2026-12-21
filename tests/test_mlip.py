@@ -1,16 +1,19 @@
 """Tests for the ``shakenbreak.mlip`` module."""
 
-from unittest.mock import patch
-import numpy as np
-import unittest
-import pytest
-import shutil
-import warnings
-import tempfile
 import os
+import shutil
+import tempfile
+import unittest
+import warnings
+from unittest.mock import patch
+
+import numpy as np
+import pytest
 from ase.calculators.lj import LennardJones
 from ase.io import read
+
 from shakenbreak import mlip
+
 
 def lj_calculator():
     # Modified LJ calculator for CdTe (otherwise forces very small at CdTe bond lengths)
@@ -38,7 +41,7 @@ class MlipTestCase(unittest.TestCase):
     def test_load_mlip_unsupported(self):
         with pytest.raises(ValueError, match="Unsupported MLIP"):
             mlip._load_mlip_calculator(
-                mlip='a',
+                mlip="a",
                 model=None,
             )
 
@@ -46,23 +49,23 @@ class MlipTestCase(unittest.TestCase):
         pytest.importorskip("mace")
         # test model loading
         mlip._load_mlip_calculator(
-            mlip='MACE',
-            model='small'
+            mlip="MACE",
+            model="small"
         )
 
         # test loading heads
         mlip._load_mlip_calculator(
-            mlip='MACE',
-            model='mh-0',
-            head='omol'
+            mlip="MACE",
+            model="mh-0",
+            head="omol"
         )
 
         # test incorrect model heads
-        with pytest.raises(ValueError, match='not in model heads'):
+        with pytest.raises(ValueError, match="not in model heads"):
             mlip._load_mlip_calculator(
-                mlip='MACE',
-                model='mh-0',
-                head='a'
+                mlip="MACE",
+                model="mh-0",
+                head="a"
             )
 
     def test_invalid_optimiser(self):
@@ -155,15 +158,15 @@ class MlipTestCase(unittest.TestCase):
         _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
         self.assertFalse(converged)
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(relaxed.info['converged'],False)
+        self.assertIs(relaxed.info["converged"],False)
 
     def test_restart(self):
         _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
         self.assertFalse(converged)
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(relaxed.info['converged'],False)
+        self.assertIs(relaxed.info["converged"],False)
 
-        orig_nsteps = len(read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=':'))
+        orig_nsteps = len(read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":"))
 
         # Capture the printed output of the second run only, to check that it restarts
         with patch("builtins.print") as mock_print:
@@ -172,8 +175,8 @@ class MlipTestCase(unittest.TestCase):
         self.assertTrue(any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed))
 
         new_relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
-        self.assertIs(new_relaxed.info['converged'],True)
-        frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=':')
+        self.assertIs(new_relaxed.info["converged"],True)
+        frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":")
 
         # Initial frame on restart shouldn't be written to ase_relax_trj.xyz again, so the
         # first new frame differs from the last frame of first run.
