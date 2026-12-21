@@ -260,7 +260,7 @@ running ``snb-run`` in directories for which you have already submitted jobs, to
 Running geometry optimisations with MLIPs
 =========================================
 Instead of DFT, the geometry optimisations can be run with machine-learned interatomic potentials (MLIPs)
-through `ASE calculators<https://docs.ase-lib.org/ase/calculators/calculators.html>`_. First, generate the distorted structures as ASE input files:
+through `ASE calculators <https://docs.ase-lib.org/ase/calculators/calculators.html>`_. First, generate the distorted structures as ASE input files:
 
 .. code:: bash
 
