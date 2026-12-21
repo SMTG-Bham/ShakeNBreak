@@ -45,9 +45,7 @@ jobs:
         run: |
           # TODO: temporary until doped v4 released:
           git clone --depth 1 --branch develop https://github.com/SMTG-Bham/doped.git "$RUNNER_TEMP/doped"
-          # ``ase`` 3.29.0 sets ``ndarray.shape``, deprecated in NumPy 2.5, which the test config treats as an
-          # error; drop the ``numpy`` pin at the next ``ase`` release (TODO):
-          uv pip install --system -e ".[tests]" "$RUNNER_TEMP/doped" "numpy<2.5"
+          uv pip install --system -e ".[tests]" "$RUNNER_TEMP/doped"
 
       - name: Test
         run: |

@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import tempfile
 import unittest
 import warnings
 from unittest.mock import Mock, patch
@@ -1129,6 +1130,48 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             )
         )
         assert _cached_calculate_atomic_disp(struct, self.V_Cd_minus_0pt55_structure)[0] < 0.01
+
+    def test_write_groundstate_structure(self):
+        """
+        Test ``write_groundstate_structure`` with relative / trailing-slash
+        ``output_path``, and with defect folders without parseable energies.
+        """
+        write_gs = energy_lowering_distortions.write_groundstate_structure
+        orig_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(f"{self.EXAMPLE_RESULTS}/v_Ti_0", f"{tmp}/v_Ti_0")
+            with open(f"{tmp}/v_Ti_0/Bond_Distortion_-40.0%/CONTCAR") as f:
+                gs_contcar = f.read()  # ground state structure
+
+            for cwd, output_path in [(tmp, "v_Ti_0"), (tmp, "v_Ti_0/"), (f"{tmp}/v_Ti_0", ".")]:
+                os.chdir(cwd)
+                try:
+                    write_gs(all=False, output_path=output_path)
+                finally:
+                    os.chdir(orig_cwd)
+                with open(f"{tmp}/v_Ti_0/groundstate_POSCAR") as f:
+                    assert f.read() == gs_contcar
+                yaml_files = [file for file in os.listdir(f"{tmp}/v_Ti_0") if file.endswith(".yaml")]
+                assert yaml_files == ["v_Ti_0.yaml"]  # not misnamed '..yaml' / '.yaml'
+                for file in ["groundstate_POSCAR", "v_Ti_0.yaml"]:
+                    os.remove(f"{tmp}/v_Ti_0/{file}")
+
+            # defect folder not found, or no parseable energies (e.g. calculations not yet run): skip
+            shutil.copytree(f"{tmp}/v_Ti_0", f"{tmp}/v_Ti_1", ignore=shutil.ignore_patterns("OUTCAR"))
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                write_gs(all=False, output_path=f"{tmp}/v_X_0")
+                write_gs(all=False, output_path=f"{tmp}/v_Ti_1")
+                write_gs(output_path=tmp)  # all=True
+            messages = [str(warning.message) for warning in w]
+            assert (
+                f"Energies could not be parsed for v_X_0 in {tmp}/v_X_0, skipping this defect species"
+                in messages
+            )
+            assert sum("No energies could be parsed for v_Ti_1" in message for message in messages) == 2
+            assert not os.path.exists(f"{tmp}/v_Ti_1/groundstate_POSCAR")
+            with open(f"{tmp}/v_Ti_0/groundstate_POSCAR") as f:
+                assert f.read() == gs_contcar  # still written for other defects with all=True
 
     def test_write_retest_inputs_ase(self):
         """Test write_retest_inputs() with code="ase" (charge/spin of the target charge state)."""

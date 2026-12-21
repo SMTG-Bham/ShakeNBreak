@@ -1,7 +1,6 @@
 """Module containing functions for applying distortions to defect structures."""
 
 import contextlib
-import os
 import warnings
 
 import numpy as np
@@ -11,14 +10,6 @@ from pymatgen.core.local_env import CrystalNN, MinimumDistanceNN
 from pymatgen.core.molecule_structure_comparator import CovalentRadius
 from pymatgen.core.structure import PeriodicNeighbor, Structure
 from pymatgen.util.typing import SpeciesLike
-
-
-def _warning_on_one_line(message, category, filename, lineno, file=None, line=None):
-    """Format warnings output."""
-    return f"{os.path.split(filename)[-1]}:{lineno}: {category.__name__}: {message}\n"
-
-
-warnings.formatwarning = _warning_on_one_line
 
 
 def _get_ase_defect_structure(
@@ -345,6 +336,7 @@ def get_dimer_bond_length(
             The estimated dimer bond length between the two species.
     """
     with warnings.catch_warnings(record=True) as w:
+        warnings.filterwarnings("always", message="No order")  # ensure recorded, even with user filters
         pmg_bond_length = None
         with contextlib.suppress(TypeError):
             pmg_bond_length = get_bond_length(species_1, species_2)
@@ -482,7 +474,7 @@ def apply_dimer_distortion(
         print(f"""\tDefect Site Index / Frac Coords: {site_index_or_frac_coords}
             Dimer Distorted Neighbours: {distorted_atoms}
             Original Distance: {original_distance}
-            Distorted Neighbour Distances: {dimer_bond_length:.2f} \u00c5""")
+            Distorted Neighbour Distances: {dimer_bond_length:.2f} Angstrom""")
     return bond_distorted_defect
 
 
