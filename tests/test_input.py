@@ -3514,8 +3514,8 @@ class InputTestCase(unittest.TestCase):
         # folders are not when there are no neighbours to distort)
         for charge in self.V_Cd.user_charges:
             sign = "+" if charge > 0 else ""
-            struct = AseAtomsAdaptor.get_structure(read(
-                f"vac_1_Cd_{sign}{charge}/Unperturbed/input_structure.xyz")
+            struct = AseAtomsAdaptor.get_structure(
+                read(f"vac_1_Cd_{sign}{charge}/Unperturbed/input_structure.xyz")
             )
             assert all(struct.pbc)
             # AseAtomsAdaptor stores atoms.info["charge"] in properties; ``struct.charge`` is

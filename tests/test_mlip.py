@@ -19,6 +19,7 @@ def lj_calculator():
     """Modified LJ calculator for CdTe (otherwise forces very small at CdTe bond lengths)."""
     return LennardJones(sigma=2.87 / 2 ** (1 / 6), epsilon=0.1, rc=6.0, smooth=True)
 
+
 class MlipTestCase(unittest.TestCase):
     def setUp(self):
         self.DATA_DIR = os.path.join(os.path.dirname(__file__), "data", "ase")
@@ -48,35 +49,24 @@ class MlipTestCase(unittest.TestCase):
     def test_load_mace(self):
         pytest.importorskip("mace")
         # test model loading
-        mlip._load_mlip_calculator(
-            mlip="MACE",
-            model="small"
-        )
+        mlip._load_mlip_calculator(mlip="MACE", model="small")
 
         # test loading heads
-        mlip._load_mlip_calculator(
-            mlip="MACE",
-            model="mh-0",
-            head="omol"
-        )
+        mlip._load_mlip_calculator(mlip="MACE", model="mh-0", head="omol")
 
         # test incorrect model heads
         with pytest.raises(ValueError, match="not in model heads"):
-            mlip._load_mlip_calculator(
-                mlip="MACE",
-                model="mh-0",
-                head="a"
-            )
+            mlip._load_mlip_calculator(mlip="MACE", model="mh-0", head="a")
 
     def test_invalid_optimiser(self):
         with pytest.raises(ValueError, match="not found in ASE"):
-            mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(), optimiser="test")
+            mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), optimiser="test")
 
     def test_relax_single_distortion(self):
         for optimiser in ["BFGS", "LBFGS", "FIRE"]:
             with self.subTest(optimiser=optimiser):
-                folder = os.path.join(self.tmp_dir,optimiser)
-                shutil.copytree(self.distorted_folder,folder)
+                folder = os.path.join(self.tmp_dir, optimiser)
+                shutil.copytree(self.distorted_folder, folder)
 
                 energy, converged = mlip.relax_distortion_folder(
                     folder, lj_calculator(), optimiser=optimiser, steps=500, calc_label="lj"
@@ -88,12 +78,14 @@ class MlipTestCase(unittest.TestCase):
                 assert relaxed.info["calc_label"] == "lj"
                 assert np.isclose(relaxed.get_potential_energy(), energy)
 
-
     def test_relax_single_defect_folder(self):
         defect_dir = os.path.join(self.cdte_dir, "v_Cd_0")
         distortions = [
-            "Bond_Distortion_-10.0%", "Bond_Distortion_0.0%", "Bond_Distortion_10.0%",
-            "Dimer", "Unperturbed",
+            "Bond_Distortion_-10.0%",
+            "Bond_Distortion_0.0%",
+            "Bond_Distortion_10.0%",
+            "Dimer",
+            "Unperturbed",
         ]
 
         results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
@@ -117,8 +109,11 @@ class MlipTestCase(unittest.TestCase):
     def test_relax_multiple_defect_folders(self):
         defect_dir = os.path.join(self.cdte_dir)
         distortions = [
-            "Bond_Distortion_-10.0%", "Bond_Distortion_0.0%", "Bond_Distortion_10.0%",
-            "Dimer", "Unperturbed",
+            "Bond_Distortion_-10.0%",
+            "Bond_Distortion_0.0%",
+            "Bond_Distortion_10.0%",
+            "Dimer",
+            "Unperturbed",
         ]
 
         # Only checks which folders are found, so 1 step is enough
@@ -155,28 +150,28 @@ class MlipTestCase(unittest.TestCase):
         assert relaxed.info["calc_label"] == "lj"
 
     def test_unconverged(self):
-        _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
+        _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=2)
         assert not converged
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
         assert relaxed.info["converged"] is False
 
     def test_restart(self):
-        _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=2)
+        _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=2)
         assert not converged
         relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
         assert relaxed.info["converged"] is False
 
-        orig_nsteps = len(read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":"))
+        orig_nsteps = len(read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"), index=":"))
 
         # Capture the printed output of the second run only, to check that it restarts
         with patch("builtins.print") as mock_print:
-            _,converged = mlip.relax_distortion_folder(self.distorted_folder,lj_calculator(),steps=500)
+            _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=500)
         printed = [str(call) for call in mock_print.call_args_list]
         assert any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed)
 
         new_relaxed = read(os.path.join(self.distorted_folder, "ase_relaxed.xyz"))
         assert new_relaxed.info["converged"] is True
-        frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"),index=":")
+        frames = read(os.path.join(self.distorted_folder, "ase_relax_trj.xyz"), index=":")
 
         # Initial frame on restart shouldn't be written to ase_relax_trj.xyz again, so the
         # first new frame differs from the last frame of first run.
@@ -224,9 +219,7 @@ class MlipTestCase(unittest.TestCase):
         assert converged
 
     def test_label_mismatch(self):
-        mlip.relax_distortion_folder(
-            self.distorted_folder, lj_calculator(), steps=500, calc_label="lj1"
-        )
+        mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=500, calc_label="lj1")
 
         with pytest.raises(ValueError, match="relaxed with 'lj1', not 'lj2'"):
             mlip.relax_distortion_folder(
@@ -269,12 +262,13 @@ class MlipTestCase(unittest.TestCase):
         results = mlip.relax_all(lj_calculator(), steps=1)
 
         assert list(results) == ["v_Cd_0"]
-        assert (sorted(results["v_Cd_0"]) == [
+        assert sorted(results["v_Cd_0"]) == [
             "Bond_Distortion_-10.0%",
-             "Bond_Distortion_0.0%",
-             "Bond_Distortion_10.0%",
-             "Dimer",
-             "Unperturbed"])
+            "Bond_Distortion_0.0%",
+            "Bond_Distortion_10.0%",
+            "Dimer",
+            "Unperturbed",
+        ]
 
     def test_relax_all_from_distortion_folder(self):
         # Run from within a single distortion folder (path="."): the defect and distortion
@@ -325,8 +319,8 @@ class MlipTestCase(unittest.TestCase):
 
         assert results == {}
         assert any(
-            "No distortion folders containing `input_structure.xyz` were found"
-            in str(warning.message) for warning in w
+            "No distortion folders containing `input_structure.xyz` were found" in str(warning.message)
+            for warning in w
         )
 
     def test_relax_all_input_file(self):
@@ -350,4 +344,3 @@ class MlipTestCase(unittest.TestCase):
         assert len(results["v_Cd_0"]) == 5
         for distortion in results["v_Cd_0"]:
             assert os.path.isfile(os.path.join(defect_dir, distortion, "ase_relaxed.xyz"))
-
