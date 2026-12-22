@@ -3021,7 +3021,7 @@ class Distortions:
             distorted_defects_dict, output_path, include_charge_state=True
         ).items():
             atoms = AseAtomsAdaptor.get_atoms(struct)
-            atoms.arrays.pop("oxi_states", None) # Remove oxidation states from .xyz file
+            atoms.arrays.pop("oxi_states", None)  # Remove oxidation states from .xyz file
             atoms.info["charge"] = charge
             atoms.info["distortion"] = Path(folder_path).name
             nelect = atoms.get_atomic_numbers().sum() - charge
@@ -3043,7 +3043,7 @@ class Distortions:
                         f"Using default value of {default_spin} instead."
                     )
 
-            io.write(f"{folder_path}/input_structure.xyz",atoms,format="extxyz")
+            io.write(f"{folder_path}/input_structure.xyz", atoms, format="extxyz")
 
         return distorted_defects_dict, self.distortion_metadata
 

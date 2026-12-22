@@ -1214,6 +1214,7 @@ def _copy_fhi_aims_files(
                 f"FHI-aims `geometry.in` format)."
             )
 
+
 def _copy_ase_files(
     distorted_structure: Structure,
     distorted_dir: str,
@@ -1238,7 +1239,7 @@ def _copy_ase_files(
 
     atoms = distorted_structure.to_ase_atoms()
     atoms.arrays.pop("oxi_states", None)
-    atoms.info = {} # remove charge/spin/distortion/converged/calc_label from old structure
+    atoms.info = {}  # remove charge/spin/distortion/converged/calc_label from old structure
     atoms.info["charge"] = charge
     atoms.info["distortion"] = Path(distorted_dir).name  # e.g. Bond_Distortion_-10.0%_from_0
 
@@ -1256,8 +1257,10 @@ def _copy_ase_files(
         else:
             atoms.info["spin"] = target_info["spin"]
     else:
-        warnings.warn(f"No spin found in {input_filename} files in {Path(output_path, defect_species)}, "
-                      f"spin will not be set for {distorted_dir}.")
+        warnings.warn(
+            f"No spin found in {input_filename} files in {Path(output_path, defect_species)}, "
+            f"spin will not be set for {distorted_dir}."
+        )
 
     ase_write(
         filename=f"{distorted_dir}/{input_filename}",
@@ -1360,7 +1363,7 @@ def write_groundstate_structure(
                 # ignore parsing warnings in case energies already parsed and output files deleted,
                 # _only_ if energies file already exists
                 warnings.simplefilter("ignore", category=UserWarning)
-            energies_file = parse_energies(defect_species, output_path, verbose=verbose,code=code)
+            energies_file = parse_energies(defect_species, output_path, verbose=verbose, code=code)
 
         if energies_file is None:
             warnings.warn(

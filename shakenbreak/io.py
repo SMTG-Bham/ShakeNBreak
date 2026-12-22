@@ -233,7 +233,9 @@ def parse_energies(
 
     def parse_ase_energy(defect_dir, dist, energy, ase_out):
         """Parse ASE calculator energies from .xyz files."""
-        if os.path.exists(os.path.join(defect_dir, dist, "ase_relaxed.xyz")): # Default SnB output filename
+        if os.path.exists(
+            os.path.join(defect_dir, dist, "ase_relaxed.xyz")
+        ):  # Default SnB output filename
             ase_out = os.path.join(defect_dir, dist, "ase_relaxed.xyz")
         elif os.path.exists(os.path.join(defect_dir, dist, filename)):
             ase_out = os.path.join(defect_dir, dist, filename)
@@ -243,7 +245,7 @@ def parse_energies(
             if atoms.calc is not None:
                 # Stored energy only (no calculation attempted); None if the file has no energy
                 energy = atoms.calc.get_property("energy", atoms, allow_calculation=False)
-            converged = atoms.info.get("converged", True) # assume converged if flag not present
+            converged = atoms.info.get("converged", True)  # assume converged if flag not present
         else:
             converged = False
         return converged, energy, ase_out
@@ -549,6 +551,7 @@ def parse_structure(
     if code.lower() == "vasp":
         return read_vasp_structure(filepath)
     return read_structure_w_ase(filepath)
+
 
 # Parse code input files
 def _read_input_file_lines(path: str) -> list:

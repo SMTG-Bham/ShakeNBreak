@@ -733,19 +733,18 @@ def run(submit_command, job_script, job_name_option, verbose):
         shell=True,
     )
 
+
 @snb.command(
     name="run_ase",
     context_settings=CONTEXT_SETTINGS,
     no_args_is_help=True,
 )
-
 @click.option(
     "--mlip",
     help="MLIP package to use for the relaxations.",
     type=click.Choice(["mace", "nequip"], case_sensitive=False),
     required=True,
 )
-
 @click.option(
     "--model",
     "-m",
@@ -753,14 +752,12 @@ def run(submit_command, job_script, job_name_option, verbose):
     type=str,
     required=True,
 )
-
 @click.option(
     "--head",
     help="Head to use for multihead MACE models (e.g. 'omat_pbe'). Case-sensitive.",
     type=str,
     default=None,
 )
-
 @click.option(
     "--device",
     help="Device to run the model on (e.g. 'cpu', 'cuda').",
@@ -768,7 +765,6 @@ def run(submit_command, job_script, job_name_option, verbose):
     default="cpu",
     show_default=True,
 )
-
 @click.option(
     "--optimiser",
     help="ASE optimiser to use for the relaxations.",
@@ -776,7 +772,6 @@ def run(submit_command, job_script, job_name_option, verbose):
     default="BFGS",
     show_default=True,
 )
-
 @click.option(
     "--fmax",
     help="Force convergence criterion (eV/Å).",
@@ -784,7 +779,6 @@ def run(submit_command, job_script, job_name_option, verbose):
     default=0.01,
     show_default=True,
 )
-
 @click.option(
     "--steps",
     help="Maximum number of optimiser steps.",
@@ -792,7 +786,6 @@ def run(submit_command, job_script, job_name_option, verbose):
     default=300,
     show_default=True,
 )
-
 @click.option(
     "--path",
     "-p",
@@ -800,17 +793,16 @@ def run(submit_command, job_script, job_name_option, verbose):
     type=click.Path(exists=True, dir_okay=True),
     default=".",
 )
-
 def run_ase(
-            mlip: str,
-            model: str,
-            head: str | None,
-            path: str,
-            optimiser: str,
-            fmax: float,
-            steps: int,
-            device: str,
-            ):
+    mlip: str,
+    model: str,
+    head: str | None,
+    path: str,
+    optimiser: str,
+    fmax: float,
+    steps: int,
+    device: str,
+):
     """
     Relax distortion folders with an MLIP via ASE. Runs the relaxations directly.
 
@@ -836,6 +828,7 @@ def run_ase(
         steps=steps,
         calc_label=calc_label,
     )
+
 
 @snb.command(
     name="parse",
@@ -875,7 +868,6 @@ def run_ase(
     is_flag=True,
     show_default=True,
 )
-
 def parse(defect, path, code, verbose):
     """
     Parse final energies of defect structures from relaxation output files.
@@ -1431,11 +1423,11 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
 )
 @click.option(
     "--code",
-    help = "Code used to run the geometry optimisations. "
+    help="Code used to run the geometry optimisations. "
     "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims', 'ase'.",
-    default = "VASP",
-    type = str,
-    show_default = True,
+    default="VASP",
+    type=str,
+    show_default=True,
 )
 @click.option(
     "--non_verbose",

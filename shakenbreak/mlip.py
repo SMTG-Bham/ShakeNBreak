@@ -13,7 +13,8 @@ from ase.io import read, write
 # stresses) from the calculator; the total energy and stress are still written in the header.
 XYZ_COLUMNS = ["symbols", "positions", "forces"]
 
-def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu",head: str | None = None):
+
+def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu", head: str | None = None):
     """Build an ASE calculator for the chosen MLIP."""
     mlip = mlip.lower()
 
@@ -47,13 +48,13 @@ def _load_mlip_calculator(mlip: str, model: str, device: str = "cpu",head: str |
             from nequip.integrations.ase import NequIPCalculator
         except ImportError as err:
             raise ImportError(
-                "NequIP is not installed in this environment. Please install with "
-                "`pip install nequip`"
+                "NequIP is not installed in this environment. Please install with " "`pip install nequip`"
             ) from err
 
         return NequIPCalculator.from_compiled_model(model, device=device)
 
     raise ValueError(f"Unsupported MLIP '{mlip}'. Options: 'mace', 'nequip'.")
+
 
 def _check_calc_label(atoms, calc_label: str | None, filename: str):
     """
@@ -69,6 +70,7 @@ def _check_calc_label(atoms, calc_label: str | None, filename: str):
             f"of the folders."
         )
 
+
 def _ase_distortion_dirs(path, input_file: str = "input_structure.xyz") -> list:
     """
     Parse distortion directories in the specified path that contain an ASE input
@@ -81,6 +83,7 @@ def _ase_distortion_dirs(path, input_file: str = "input_structure.xyz") -> list:
         if dist_path.name.startswith(distortion_prefixes) and (dist_path / input_file).is_file():
             dist_dirs.append(str(dist_path))
     return dist_dirs
+
 
 def _find_ase_distortion_dirs(input_file: str = "input_structure.xyz") -> list:
     """
@@ -109,6 +112,7 @@ def _find_ase_distortion_dirs(input_file: str = "input_structure.xyz") -> list:
     for defect_dir in sorted(_parse_defect_dirs(".")):
         dist_dirs += _ase_distortion_dirs(defect_dir, input_file=input_file)
     return dist_dirs
+
 
 def relax_distortion_folder(
     path: str,
@@ -181,8 +185,10 @@ def relax_distortion_folder(
         previous_fmax = np.linalg.norm(previous.get_forces(), axis=1).max()
         # Only warn for runs converged with a looser fmax (unconverged runs are just restarted)
         if previous.info.get("converged") and previous_fmax > fmax:
-            warnings.warn(f"Old {output_file} has fmax {previous_fmax:.4f}, which is greater than the "
-                          f"current criterion {fmax}. Rerunning...")
+            warnings.warn(
+                f"Old {output_file} has fmax {previous_fmax:.4f}, which is greater than the "
+                f"current criterion {fmax}. Rerunning..."
+            )
         if previous.info.get("converged") and previous_fmax < fmax:
             print(f"{folder_name} already converged, skipping...")
             return float(previous.get_potential_energy()), True
@@ -234,6 +240,7 @@ def relax_distortion_folder(
         status = f"not converged after {steps} steps"
     print(f"{folder_name}: {status}")
     return float(atoms.get_potential_energy()), atoms.info["converged"]
+
 
 def relax_all(
     calc,
