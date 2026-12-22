@@ -90,9 +90,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
         self.orig_espresso_0pt3_files = os.listdir(
             f"{self.ESPRESSO_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_30.0%"
         )
-        self.orig_ase_0pt3_files = os.listdir(
-            f"{self.ASE_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_30.0%"
-        )
+        self.orig_ase_0pt3_files = os.listdir(f"{self.ASE_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_30.0%")
 
     def tearDown(self):
         # removed generated folders
