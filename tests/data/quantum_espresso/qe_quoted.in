@@ -1,9 +1,10 @@
 &CONTROL
         title = 'Si bulk'
-  calculation = 'relax'
+  calculation = 'relax' ! ionic relaxation, fixed cell
  restart_mode = "from_scratch"
-       outdir = 'Si_example/'
+       outdir = "Si_example/",
    pseudo_dir = '/home/user/pw/pseudo=new/'
+      tprnfor = .true.
  /
 
  &SYSTEM
@@ -11,12 +12,12 @@
     celldm(1) = 10.2
           nat = 2
          ntyp = 1
-      ecutwfc = 18.0
-      ecutrho = 72.0
+      ecutwfc = 18.0, ecutrho = 72.0
+        nspin = 2 # spin-polarised
   occupations = 'smearing'
  /
 
- &ELECTRONS
+ &electrons
      conv_thr = 1d-7
 /
 
