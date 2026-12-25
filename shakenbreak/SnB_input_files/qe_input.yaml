@@ -6,7 +6,7 @@ CONTROL:
   tstress: false
 SYSTEM:
   degauss: 0.0015 # Ry
-  ecutwfc: 30.0 # in Ry, 450 eV
+  ecutwfc: 33.0 # in Ry, ~450 eV
   exx_fraction: 0.25
   ibrav: 0
   input_dft: HSE

@@ -9,7 +9,7 @@
 &SYSTEM
    ibrav            = 0
    tot_charge       = 0
-   ecutwfc          = 30.0
+   ecutwfc          = 33.0
    nosym            = .true.
    occupations      = 'smearing'
    degauss          = 0.0015
