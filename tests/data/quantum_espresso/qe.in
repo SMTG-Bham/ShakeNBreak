@@ -2,8 +2,8 @@
         title = Si bulk
   calculation = relax 
  restart_mode = from_scratch 
-       outdir = Si_example/ 
-   pseudo_dir = /home/ireaml/pw/pseudo/ 
+       outdir = 'Si_example/' 
+   pseudo_dir = '/home/ireaml/pw/pseudo/' 
  /
 
  &SYSTEM

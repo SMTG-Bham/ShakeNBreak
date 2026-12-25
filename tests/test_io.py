@@ -8,6 +8,8 @@ import unittest
 import warnings
 from unittest.mock import patch
 
+import pytest
+
 # use doped efficiency functions for speed (speeds up structure matching dramatically):
 from doped.utils.efficiency import Composition as doped_Composition
 from doped.utils.efficiency import IStructure as doped_IStructure
@@ -128,10 +130,38 @@ class IoTestCase(unittest.TestCase):
                 "pseudo_dir": "/home/ireaml/pw/pseudo/",
             },
             "SYSTEM": {"ecutwfc": 18.0, "ecutrho": 72.0},
-            "ELECTRONS": {"conv_thr": "1d-7"},
+            "ELECTRONS": {"conv_thr": 1e-7},
             "ATOMIC_SPECIES": {"Si": "1.00 Si.vbc"},
         }
         assert test_params == params
+
+    def test_parse_qe_input_quoted_strings(self):
+        """Test parse_qe_input() with quoted strings, comments, logicals and other valid QE syntax."""
+        path = os.path.join(self.DATA_DIR, "quantum_espresso/qe_quoted.in")
+        params = parse_qe_input(path)
+        test_params = {
+            "CONTROL": {
+                "title": "Si bulk",
+                "calculation": "relax",
+                "restart_mode": "from_scratch",
+                "outdir": "Si_example/",
+                "pseudo_dir": "/home/user/pw/pseudo=new/",
+                "tprnfor": True,
+            },
+            "SYSTEM": {"ecutwfc": 18.0, "ecutrho": 72.0, "nspin": 2, "occupations": "smearing"},
+            "ELECTRONS": {"conv_thr": 1e-7},
+            "ATOMIC_SPECIES": {"Si": "1.00 Si.vbc"},
+        }
+        assert test_params == params
+        assert isinstance(params["SYSTEM"]["nspin"], int)  # "2.0" is not a valid integer for QE
+
+    def test_parse_qe_input_unquoted_path(self):
+        """Test parse_qe_input() raises an informative error for (invalid) unquoted paths."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(f"{tmp}/qe.in", "w", encoding="utf-8") as f:
+                f.write("&CONTROL\n outdir = ./tmp/\n calculation = 'relax'\n/\n")
+            with pytest.raises(ValueError, match="must be enclosed in quotes"):
+                parse_qe_input(f"{tmp}/qe.in")
 
     def test_parse_fhi_aims_input(self):
         """Test parse_fhi_aims_input() function."""

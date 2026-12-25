@@ -11,6 +11,7 @@ import re
 import warnings
 
 from ase.io import read
+from ase.io.espresso import read_fortran_namelist
 from monty.io import reverse_readfile
 from monty.re import regrep
 from monty.serialization import dumpfn, loadfn
@@ -560,7 +561,7 @@ def parse_qe_input(path: str) -> dict:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File {path} does not exist!")
-    sections = [
+    cards = (
         "ATOMIC_SPECIES",
         "ATOMIC_POSITIONS",
         "K_POINTS",
@@ -572,32 +573,24 @@ def parse_qe_input(path: str) -> dict:
         "HUBBARD",
         "ATOMIC_FORCES",
         "SOLVENTS",
-    ]
-    lines = _read_input_file_lines(path)
-    params = {}
-    for raw_line in lines:
-        line = raw_line.strip().partition("#")[0]  # ignore in-line comments
-        if line.startswith("&") or any(sec in line for sec in sections):
-            section = line.split()[0].replace("&", "")
-            params[section] = {}
-        elif line.startswith(("#", "!", "/")):
-            continue
-        elif "=" in line:
-            key, value = line.split("=")
-            # Convent numeric values to float
-            try:
-                value = float(value.strip())
-            except Exception:
-                # string keywords in QE input file are enclosed in quotes
-                # so we remove them to avoid too many quotes when generating
-                # the input file with ase
-                value = value.strip()
-                value.replace("'", "")
-                value.replace('"', "")
-            params[section][key.strip()] = value
+    )
+    # ``ASE`` only recognises single quotes as string delimiters, and doesn't skip "#" comments
+    lines = [line.partition("#")[0].replace('"', "'") for line in _read_input_file_lines(path)]
+    namelists, card_lines = read_fortran_namelist(lines)
+    params = {section.upper(): dict(values) for section, values in namelists.items()}
+    card = None
+    for line in card_lines:
+        if line.upper().startswith(cards):
+            card = line.split()[0].upper()
+            params[card] = {}
+        elif card is None:  # namelist ended early, by a "/" in an unquoted string
+            raise ValueError(
+                f"Could not parse line '{line}' in {path}. Note that string values (e.g. paths) in "
+                "Quantum Espresso input files must be enclosed in quotes."
+            )
         elif len(line.split()) > 1:
-            key, value = line.split()[0], " ".join([str(val) for val in line.split()[1:]])
-            params[section][key.strip()] = value
+            key, *values = line.split()
+            params[card][key] = " ".join(values)
     # Remove structure info (if present), as will be re-written with distorted structures
     for section in [
         "ATOMIC_POSITIONS",
