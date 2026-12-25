@@ -20,7 +20,6 @@
    nat              = 63
 /
 &ELECTRONS
-   ecutwfc          = 33.0
 /
 &IONS
 /

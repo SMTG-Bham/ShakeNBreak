@@ -4,8 +4,6 @@ CONTROL:
   title: espresso
   tprnfor: true
   tstress: false
-ELECTRONS:
-  ecutwfc: 33.0
 SYSTEM:
   degauss: 0.0015 # Ry
   ecutwfc: 30.0 # in Ry, 450 eV
