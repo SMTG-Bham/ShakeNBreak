@@ -5,6 +5,7 @@ species (charge state) to other charge states of that defect.
 
 import copy
 import os
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -1004,6 +1005,21 @@ def _copy_vasp_files(
         )
 
 
+def _replace_espresso_positions(params: str, new_struct: str) -> str:
+    """
+    Replace the ``ATOMIC_POSITIONS`` card in the ``params`` Quantum Espresso
+    input file contents with that in ``new_struct`` (as written by ``ASE``),
+    keeping any cards which follow it (e.g. ``HUBBARD``).
+    """
+    return re.sub(  # card names have >=5 capital letters / underscores, unlike atomic species labels
+        r"ATOMIC_POSITIONS.*?(?=^\s*[A-Z_]{5,}|\Z)",
+        lambda _match: new_struct[new_struct.find("ATOMIC_POSITIONS") :],
+        params,
+        count=1,
+        flags=re.DOTALL | re.MULTILINE,
+    )
+
+
 def _copy_espresso_files(
     distorted_structure: Structure,
     distorted_dir: str,
@@ -1034,11 +1050,7 @@ def _copy_espresso_files(
         )
         with open(f"{distorted_dir}/{input_filename}") as f:
             new_struct = f.read()
-        params = params.replace(
-            params[params.find("ATOMIC_POSITIONS") :],
-            new_struct[new_struct.find("ATOMIC_POSITIONS") :],
-            1,
-        )  # Replace ionic positions
+        params = _replace_espresso_positions(params, new_struct)
         with open(f"{distorted_dir}/{input_filename}", "w", encoding="utf-8") as f:
             f.write(params)
     else:
@@ -1063,11 +1075,7 @@ def _copy_espresso_files(
             )
             with open(f"{distorted_dir}/{input_filename}") as f:
                 new_struct = f.read()
-            params = params.replace(
-                params[params.find("ATOMIC_POSITIONS") :],
-                new_struct[new_struct.find("ATOMIC_POSITIONS") :],
-                1,
-            )  # Replace lines with the ionic positions
+            params = _replace_espresso_positions(params, new_struct)
             with open(f"{distorted_dir}/{input_filename}", "w", encoding="utf-8") as f:
                 f.write(params)
         else:  # only write input structure

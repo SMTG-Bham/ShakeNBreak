@@ -576,7 +576,9 @@ def _read_input_file_lines(path: str) -> list:
 def parse_qe_input(path: str) -> dict:
     """
     Parse the input file of Quantum Espresso and return it as a dictionary
-    of the parameters.
+    of the parameters. Cards (e.g. ``HUBBARD``) are returned as lists of
+    their lines, excluding those with structure / pseudopotential / k-point
+    info (which are re-written for the distorted structures).
 
     Args:
         path (:obj:`str`):
@@ -607,17 +609,17 @@ def parse_qe_input(path: str) -> dict:
     for line in card_lines:
         if line.upper().startswith(cards):
             card = line.split()[0].upper()
-            params[card] = {}
+            params[card] = [line]
         elif card is None:  # namelist ended early, by a "/" in an unquoted string
             raise ValueError(
                 f"Could not parse line '{line}' in {path}. Note that string values (e.g. paths) in "
                 "Quantum Espresso input files must be enclosed in quotes."
             )
-        elif len(line.split()) > 1:
-            key, *values = line.split()
-            params[card][key] = " ".join(values)
+        else:  # keep card lines as is (keys can be repeated)
+            params[card].append(line)
     # Remove structure info (if present), as will be re-written with distorted structures
     for section in [
+        "ATOMIC_SPECIES",
         "ATOMIC_POSITIONS",
         "K_POINTS",
         "ADDITIONAL_K_POINTS",

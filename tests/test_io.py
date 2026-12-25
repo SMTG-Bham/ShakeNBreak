@@ -131,7 +131,6 @@ class IoTestCase(unittest.TestCase):
             },
             "SYSTEM": {"ecutwfc": 18.0, "ecutrho": 72.0},
             "ELECTRONS": {"conv_thr": 1e-7},
-            "ATOMIC_SPECIES": {"Si": "1.00 Si.vbc"},
         }
         assert test_params == params
 
@@ -150,7 +149,6 @@ class IoTestCase(unittest.TestCase):
             },
             "SYSTEM": {"ecutwfc": 18.0, "ecutrho": 72.0, "nspin": 2, "occupations": "smearing"},
             "ELECTRONS": {"conv_thr": 1e-7},
-            "ATOMIC_SPECIES": {"Si": "1.00 Si.vbc"},
         }
         assert test_params == params
         assert isinstance(params["SYSTEM"]["nspin"], int)  # "2.0" is not a valid integer for QE

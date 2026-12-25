@@ -2583,7 +2583,9 @@ class Distortions:
             input_parameters (:obj:`dict`, optional):
                 Dictionary of user Quantum Espresso input parameters, to
                 overwrite/update ShakeNBreak defaults (see
-                ``shakenbreak/SnB_input_files/qe_input.yaml``).
+                ``shakenbreak/SnB_input_files/qe_input.yaml``). Cards can be
+                given as lists of lines, e.g. ``{"HUBBARD": ["HUBBARD
+                (ortho-atomic)", "U Fe-3d 5.0"]}``.
                 (Default: None)
             input_file (:obj:`str`, optional):
                 Path to Quantum Espresso input file, to overwrite/update
@@ -2623,17 +2625,14 @@ class Distortions:
         # Update default parameters with user defined values
         if pseudopotentials and not write_structures_only:
             default_input_parameters = loadfn(os.path.join(MODULE_DIR, "SnB_input_files/qe_input.yaml"))
+            additional_cards = []  # e.g. HUBBARD
             if input_file and not input_parameters:
                 input_parameters = parse_qe_input(input_file)
-            if input_parameters:
-                for section in input_parameters:
-                    for key in input_parameters[section]:
-                        if section in default_input_parameters:
-                            default_input_parameters[section][key] = input_parameters[section][key]
-                        else:
-                            default_input_parameters.update(
-                                {section: {key: input_parameters[section][key]}}
-                            )
+            for section, params in (input_parameters or {}).items():
+                if isinstance(params, list):
+                    additional_cards.extend(params)
+                else:
+                    default_input_parameters.setdefault(section, {}).update(params)
 
         aaa = AseAtomsAdaptor()
 
@@ -2671,6 +2670,7 @@ class Distortions:
                         "pseudopotentials": pseudopotentials,
                         "kpts": (1, 1, 1),
                         "input_data": default_input_parameters,
+                        "additional_cards": additional_cards,
                     },
                     properties=None,
                 )

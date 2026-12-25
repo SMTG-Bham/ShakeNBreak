@@ -32,6 +32,7 @@ from test_cli import if_present_rm
 from shakenbreak import input
 from shakenbreak.analysis import get_homoionic_bonds
 from shakenbreak.distortions import apply_dimer_distortion, distort, rattle
+from shakenbreak.energy_lowering_distortions import _copy_espresso_files
 
 
 def _potcars_available() -> bool:
@@ -3147,6 +3148,45 @@ class InputTestCase(unittest.TestCase):
         #     ),
         # )  # last change was due to removed rounding (to 4 dp) of distorted atom distances
         assert test_input == generated_input
+
+    def test_write_espresso_files_cards(self):
+        """
+        Test that cards in the input file (e.g. ``HUBBARD``) are written by ``write_espresso_files``, and
+        kept when the positions are updated for ``write_retest_inputs`` / ``snb-regenerate``.
+        """
+        hubbard = "HUBBARD (ortho-atomic)\nU Cd-4d 5.0\nU Te-5p 2.0\nV Cd-4d Te-5p 1 33 0.5\n"
+        dist = input.Distortions({"vac_1_Cd": self.V_Cd_entries}, bond_distortions=[0.3], stdev=0)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            input_file = f"{tmp_dir}/qe.in"
+            pathlib.Path(input_file).write_text(
+                "\n&SYSTEM\n ecutwfc = 40\n/\n&IONS\n upscale = 10\n/\nATOMIC_SPECIES\n Cd 112.4 Cd.UPF\n"
+                f"{hubbard}\nATOMIC_POSITIONS alat\n Cd 0 0 0\n\nK_POINTS automatic\n 4 4 4 1 1 1\n"
+            )
+            dist.write_espresso_files(
+                pseudopotentials={"Cd": "Cd.UPF", "Te": "Te.UPF"},
+                input_file=input_file,
+                output_path=tmp_dir,
+            )
+            defect_dir = f"{tmp_dir}/vac_1_Cd_0"
+            written = pathlib.Path(f"{defect_dir}/Unperturbed/espresso.pwi").read_text()
+            assert written.endswith(f"\n{hubbard}")
+            assert "&HUBBARD" not in written
+            assert "&ATOMIC_SPECIES" not in written
+            assert written.count("K_POINTS") == written.count("ATOMIC_POSITIONS") == 1
+            assert "ecutwfc          = 40\n" in written
+            assert "upscale          = 10\n" in written
+
+            distorted_file = f"{defect_dir}/Bond_Distortion_30.0%/espresso.pwi"
+            os.makedirs(f"{tmp_dir}/new")
+            _copy_espresso_files(
+                Structure.from_ase_atoms(read(distorted_file)), f"{tmp_dir}/new", tmp_dir, "vac_1_Cd_0"
+            )
+            copied = pathlib.Path(f"{tmp_dir}/new/espresso.pwi").read_text()
+            assert copied.endswith(f"\n{hubbard}")
+            assert copied.count("ATOMIC_POSITIONS") == 1
+            np.testing.assert_allclose(
+                read(f"{tmp_dir}/new/espresso.pwi").positions, read(distorted_file).positions, atol=1e-6
+            )
 
     def test_write_cp2k_files(self):
         """Test method write_cp2k_files."""
