@@ -133,6 +133,24 @@ class IoTestCase(unittest.TestCase):
         }
         assert test_params == params
 
+    def test_parse_qe_input_quoted_strings(self):
+        """Test parse_qe_input() with string values in quotes, as QE expects them."""
+        path = os.path.join(self.DATA_DIR, "quantum_espresso/qe_quoted.in")
+        params = parse_qe_input(path)
+        test_params = {
+            "CONTROL": {
+                "title": "Si bulk",
+                "calculation": "relax",
+                "restart_mode": "from_scratch",
+                "outdir": "Si_example/",
+                "pseudo_dir": "/home/user/pw/pseudo=new/",
+            },
+            "SYSTEM": {"ecutwfc": 18.0, "ecutrho": 72.0, "occupations": "smearing"},
+            "ELECTRONS": {"conv_thr": "1d-7"},
+            "ATOMIC_SPECIES": {"Si": "1.00 Si.vbc"},
+        }
+        assert test_params == params
+
     def test_parse_fhi_aims_input(self):
         """Test parse_fhi_aims_input() function."""
         path = os.path.join(self.DATA_DIR, "fhi_aims/control.in")

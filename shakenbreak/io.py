@@ -583,7 +583,7 @@ def parse_qe_input(path: str) -> dict:
         elif line.startswith(("#", "!", "/")):
             continue
         elif "=" in line:
-            key, value = line.split("=")
+            key, value = line.split("=", 1)
             # Convent numeric values to float
             try:
                 value = float(value.strip())
@@ -591,9 +591,7 @@ def parse_qe_input(path: str) -> dict:
                 # string keywords in QE input file are enclosed in quotes
                 # so we remove them to avoid too many quotes when generating
                 # the input file with ase
-                value = value.strip()
-                value.replace("'", "")
-                value.replace('"', "")
+                value = value.strip().replace("'", "").replace('"', "")
             params[section][key.strip()] = value
         elif len(line.split()) > 1:
             key, value = line.split()[0], " ".join([str(val) for val in line.split()[1:]])
