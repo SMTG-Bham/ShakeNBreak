@@ -288,8 +288,8 @@ or only those of one defect when run within a defect folder (or a single distort
 folder). The relaxation settings can be set with:
 
 - ``--optimiser``: ASE optimiser to use: ``BFGS`` (default), ``LBFGS`` or ``FIRE``
-- ``--fmax``: force convergence criterion, in eV/Å (default: 0.05)
-- ``--steps``: maximum number of optimiser steps (default: 100)
+- ``--fmax``: force convergence criterion, in eV/Å (default: 0.01)
+- ``--steps``: maximum number of optimiser steps (default: 300)
 - ``--device``: device to run the model on, e.g. ``cpu`` (default) or ``cuda``
 - ``--head``: head to use for multihead MACE models (e.g. ``omat_pbe``)
 
@@ -321,8 +321,8 @@ loading the calculator and passing it to :func:`~shakenbreak.mlip.relax_all`:
         calc,
         path=".",  # top-level directory, a defect folder or a distortion folder
         optimiser="BFGS",
-        fmax=0.05,
-        steps=100,
+        fmax=0.01,
+        steps=300,
         calc_label="my_mlip",  # optional label saved in each ``ase_relaxed.xyz``
     )
 

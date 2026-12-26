@@ -69,7 +69,7 @@ class MlipTestCase(unittest.TestCase):
                 shutil.copytree(self.distorted_folder, folder)
 
                 energy, converged = mlip.relax_distortion_folder(
-                    folder, lj_calculator(), optimiser=optimiser, steps=500, calc_label="lj"
+                    folder, lj_calculator(), optimiser=optimiser, steps=500, fmax=0.05, calc_label="lj"
                 )
 
                 assert converged
@@ -88,7 +88,7 @@ class MlipTestCase(unittest.TestCase):
             "Unperturbed",
         ]
 
-        results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
+        results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, fmax=0.05, calc_label="lj")
 
         # Output dict should be {v_Cd_0: {Unperturbed: ..., ...}
         assert list(results) == ["v_Cd_0"]
@@ -128,7 +128,7 @@ class MlipTestCase(unittest.TestCase):
         # Workflow after snb-regenerate: relax all folders, add a "_from_" folder (as written by
         # write_retest_inputs), then rerun relax_all, which should only relax the new folder
         defect_dir = os.path.join(self.cdte_dir, "v_Cd_+1")
-        mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
+        mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, fmax=0.05, calc_label="lj")
 
         # Dummy distorted structure file from v_Cd_0 to be relaxed in the +1 state
         from_folder = os.path.join(defect_dir, "Bond_Distortion_-10.0%_from_0")
@@ -138,7 +138,7 @@ class MlipTestCase(unittest.TestCase):
         atoms.info = {"charge": 1}
         atoms.write(os.path.join(from_folder, "input_structure.xyz"), format="extxyz")
 
-        results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, calc_label="lj")
+        results = mlip.relax_all(lj_calculator(), path=defect_dir, steps=500, fmax=0.05, calc_label="lj")
 
         # New folder is in the results and relaxed, keeping its charge
         assert "Bond_Distortion_-10.0%_from_0" in results["v_Cd_+1"]
@@ -165,7 +165,7 @@ class MlipTestCase(unittest.TestCase):
 
         # Capture the printed output of the second run only, to check that it restarts
         with patch("builtins.print") as mock_print:
-            _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=500)
+            _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=500, fmax=0.05)
         printed = [str(call) for call in mock_print.call_args_list]
         assert any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed)
 
@@ -179,7 +179,7 @@ class MlipTestCase(unittest.TestCase):
 
     def test_skip_convergence(self):
         energy, converged = mlip.relax_distortion_folder(
-            self.distorted_folder, lj_calculator(), steps=500, calc_label="lj"
+            self.distorted_folder, lj_calculator(), steps=500, fmax=0.05, calc_label="lj"
         )
 
         assert converged
@@ -188,7 +188,7 @@ class MlipTestCase(unittest.TestCase):
         # that nothing is relaxed
         with patch("builtins.print") as mock_print:
             skipped_energy, skipped_converged = mlip.relax_distortion_folder(
-                self.distorted_folder, calc=None
+                self.distorted_folder, calc=None, fmax=0.05
             )
 
         assert skipped_converged
@@ -244,7 +244,7 @@ class MlipTestCase(unittest.TestCase):
 
                 mlip.relax_distortion_folder(folder, lj_calculator(), steps=2, calc_label=first_label)
                 _, converged = mlip.relax_distortion_folder(
-                    folder, lj_calculator(), steps=500, calc_label=second_label
+                    folder, lj_calculator(), steps=500, fmax=0.05, calc_label=second_label
                 )
                 assert converged
 

@@ -119,8 +119,8 @@ def relax_distortion_folder(
     calc,
     input_file: str = "input_structure.xyz",
     optimiser: str = "BFGS",
-    fmax: float = 0.05,
-    steps: int = 100,
+    fmax: float = 0.01,
+    steps: int = 300,
     calc_label: str | None = None,
 ) -> tuple[float, bool]:
     """
@@ -151,10 +151,10 @@ def relax_distortion_folder(
             (Default: "BFGS")
         fmax (:obj:`float`):
             Force convergence criterion, in eV/Å.
-            (Default: 0.05)
+            (Default: 0.01)
         steps (:obj:`int`):
             Maximum number of optimiser steps for this run.
-            (Default: 100)
+            (Default: 300)
         calc_label (:obj:`str`):
             Label identifying the model used (e.g. "mace:mh-0:omat_pbe"), saved as
             ``atoms.info["calc_label"]`` in ``ase_relaxed.xyz`` and every trajectory frame.
@@ -247,8 +247,8 @@ def relax_all(
     path: str = ".",
     input_file: str = "input_structure.xyz",
     optimiser: str = "BFGS",
-    fmax: float = 0.05,
-    steps: int = 100,
+    fmax: float = 0.01,
+    steps: int = 300,
     calc_label: str | None = None,
 ) -> dict:
     """
@@ -276,10 +276,10 @@ def relax_all(
             (Default: "BFGS")
         fmax (:obj:`float`):
             Force convergence criterion, in eV/Å.
-            (Default: 0.05)
+            (Default: 0.01)
         steps (:obj:`int`):
             Maximum number of optimiser steps for each relaxation.
-            (Default: 100)
+            (Default: 300)
         calc_label (:obj:`str`):
             Label identifying the model used, see ``relax_distortion_folder``.
             (Default: None)
