@@ -748,7 +748,8 @@ def run(submit_command, job_script, job_name_option, verbose):
 @click.option(
     "--model",
     "-m",
-    help="Path to a trained model file, or a MACE foundation-model name (e.g. 'small', 'mh-0').",
+    help="For MACE, path to a trained model file or a MACE foundation-model name (e.g. 'small', 'mh-0'). "
+    "For NequIP, path to a compiled model generated via `nequip-compile --target ase`",
     type=str,
     required=True,
 )

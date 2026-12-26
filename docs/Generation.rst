@@ -279,9 +279,14 @@ relaxations can be run directly on the command line with ``snb-run-ase``:
 
     $ snb-run-ase --mlip <mace/nequip> --model <model>
 
-where ``<model>`` is the path to a trained model file, or a MACE foundation-model name (e.g. ``small``). MACE and
-NequIP are not installed with ``ShakeNBreak``, so need to be installed separately (e.g.
-``pip install mace-torch``).
+where ``<model>`` is:
+
+- For MACE: the path to a trained model file, or a foundation-model name (e.g. ``small``)
+- For NequIP: the path to a **compiled** model, created with ``nequip-compile --target ase``.
+  See the `NequIP ASE docs <https://nequip.readthedocs.io/en/latest/integrations/ase.html>`_ for details.
+
+MACE and NequIP are not installed with ``ShakeNBreak``, so need to be installed separately (e.g.
+``pip install mace-torch`` or ``pip install nequip``).
 
 Like ``snb-run``, ``snb-run-ase`` can be used to relax the distortions of all defect folders when run in the top-level directory,
 or only those of one defect when run within a defect folder (or a single distortion when run within a distortion
