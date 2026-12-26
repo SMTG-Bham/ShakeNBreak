@@ -232,14 +232,14 @@ class IoTestCase(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp_dir:
             setup_ase_defect_dirs(tmp_dir, energies)
-            defect_dir = os.path.join(tmp_dir, "v_Cd_0")
+            defect_dir = f"{tmp_dir}/v_Cd_0"
             no_energy_file = os.path.join(defect_dir, "Bond_Distortion_0.0%", "ase_relaxed.xyz")
             empty_file = os.path.join(defect_dir, "Bond_Distortion_10.0%", "ase_relaxed.xyz")
             truncated_file = os.path.join(defect_dir, "Dimer", "ase_relaxed.xyz")
 
             # Structure without an energy
             atoms = ase.io.read(no_energy_file)
-            atoms.calc = None # Delete energy from file
+            atoms.calc = None  # Delete energy from file
             ase.io.write(no_energy_file, atoms, format="extxyz")
 
             # Empty file

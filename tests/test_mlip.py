@@ -165,7 +165,9 @@ class MlipTestCase(unittest.TestCase):
 
         # Capture the printed output of the second run only, to check that it restarts
         with patch("builtins.print") as mock_print:
-            _, converged = mlip.relax_distortion_folder(self.distorted_folder, lj_calculator(), steps=500, fmax=0.05)
+            _, converged = mlip.relax_distortion_folder(
+                self.distorted_folder, lj_calculator(), steps=500, fmax=0.05
+            )
         printed = [str(call) for call in mock_print.call_args_list]
         assert any("restarting from last frame of ase_relax_trj.xyz" in text for text in printed)
 
