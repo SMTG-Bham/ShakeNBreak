@@ -8,7 +8,7 @@ shakenbreak.cli module
 Commands
 --------------
 
-``ShakeNBreak`` has eight main commands: ``snb-generate``, ``snb-generate_all``, ``snb-run``,
+``ShakeNBreak`` has ten main commands: ``snb-generate``, ``snb-generate_all``, ``snb-run``, ``snb-run-ase``,
 ``snb-parse``, ``snb-analyse``, ``snb-plot``, ``snb-regenerate``, ``snb-groundstate`` and ``snb-mag``.
 Their functionality and options are described below.
 

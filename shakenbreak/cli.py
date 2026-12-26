@@ -68,6 +68,8 @@ def _write_code_input_files(
         return Dist.write_castep_files(**kwargs)
     if code in ("fhi-aims", "fhi_aims", "fhiaims"):
         return Dist.write_fhi_aims_files(**kwargs)
+    if code == "ase":
+        return Dist.write_ase_files(verbose=verbose)
     return None
 
 
@@ -170,7 +172,7 @@ def snb():
 @click.option(
     "--code",
     help="Code to generate relaxation input files for. "
-    "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims'.",
+    "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims', 'ase'.",
     default="VASP",
     type=str,
     show_default=True,
@@ -399,7 +401,7 @@ def generate(
 @click.option(
     "--code",
     help="Code to generate relaxation input files for. "
-    "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims'.",
+    "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims', 'ase'.",
     type=str,
     default="VASP",
     show_default=True,
@@ -733,6 +735,103 @@ def run(submit_command, job_script, job_name_option, verbose):
 
 
 @snb.command(
+    name="run_ase",
+    context_settings=CONTEXT_SETTINGS,
+    no_args_is_help=True,
+)
+@click.option(
+    "--mlip",
+    help="MLIP package to use for the relaxations.",
+    type=click.Choice(["mace", "nequip"], case_sensitive=False),
+    required=True,
+)
+@click.option(
+    "--model",
+    "-m",
+    help="For MACE, path to a trained model file or a MACE foundation-model name (e.g. 'small', 'mh-0'). "
+    "For NequIP, path to a compiled model generated via `nequip-compile --target ase`",
+    type=str,
+    required=True,
+)
+@click.option(
+    "--head",
+    help="Head to use for multihead MACE models (e.g. 'omat_pbe'). Case-sensitive.",
+    type=str,
+    default=None,
+)
+@click.option(
+    "--device",
+    help="Device to run the model on (e.g. 'cpu', 'cuda').",
+    type=str,
+    default="cpu",
+    show_default=True,
+)
+@click.option(
+    "--optimiser",
+    help="ASE optimiser to use for the relaxations.",
+    type=click.Choice(["BFGS", "LBFGS", "FIRE"]),
+    default="BFGS",
+    show_default=True,
+)
+@click.option(
+    "--fmax",
+    help="Force convergence criterion (eV/Å).",
+    type=float,
+    default=0.01,
+    show_default=True,
+)
+@click.option(
+    "--steps",
+    help="Maximum number of optimiser steps.",
+    type=int,
+    default=300,
+    show_default=True,
+)
+@click.option(
+    "--path",
+    "-p",
+    help="Path to the top-level directory containing the defect folder(s). Defaults to current directory.",
+    type=click.Path(exists=True, dir_okay=True),
+    default=".",
+)
+def run_ase(
+    mlip: str,
+    model: str,
+    head: str | None,
+    path: str,
+    optimiser: str,
+    fmax: float,
+    steps: int,
+    device: str,
+):
+    """
+    Relax distortion folders with an MLIP via ASE. Runs the relaxations directly.
+
+    If ``path`` (default: current directory) is a distortion folder (containing
+    ``input_structure.xyz``), only that folder is relaxed. If it is a defect folder, its
+    distortion folders are relaxed. Otherwise, the distortion folders of all defect folders
+    in ``path`` are relaxed.
+    """
+    from shakenbreak.mlip import _load_mlip_calculator, relax_all
+
+    calc = _load_mlip_calculator(mlip, model, device=device, head=head)
+
+    # Label saved in each ase_relaxed.xyz, so results from different models aren't mixed.
+    model_name = os.path.basename(model)
+    calc_label = f"{mlip}:{model_name}" + (f":{head}" if head else "")
+
+    # Finds and relaxes the distortion folders from ``path`` (warns if none found)
+    relax_all(
+        calc=calc,
+        path=path,
+        optimiser=optimiser,
+        fmax=fmax,
+        steps=steps,
+        calc_label=calc_label,
+    )
+
+
+@snb.command(
     name="parse",
     context_settings=CONTEXT_SETTINGS,
     no_args_is_help=False,  # can be run within defect directory with no options/arguments set
@@ -757,7 +856,7 @@ def run(submit_command, job_script, job_name_option, verbose):
 @click.option(
     "--code",
     help="Code used to run the geometry optimisations. "
-    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims'.",
+    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims', 'ase'.",
     type=str,
     default="vasp",
     show_default=True,
@@ -828,7 +927,7 @@ def parse(defect, path, code, verbose):
 @click.option(
     "--code",
     help="Code used to run the geometry optimisations. "
-    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims'.",
+    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims', 'ase'.",
     type=str,
     default="vasp",
     show_default=True,
@@ -958,7 +1057,7 @@ def analyse(defect, path, code, ref_struct, verbose):
 @click.option(
     "--code",
     help="Code used to run the geometry optimisations. "
-    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims'.",
+    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims', 'ase'.",
     type=str,
     default="vasp",
     show_default=True,
@@ -1088,6 +1187,7 @@ def plot(
         return plot_all_defects(
             defect_charges_dict=defects_dict,
             output_path=path,
+            code=code,
             add_colorbar=colorbar,
             metric=metric,
             units=units,
@@ -1121,6 +1221,7 @@ def plot(
             defect_species=defect_species,
             energies_dict=defect_energies_dict,
             output_path=path,
+            code=code,
             add_colorbar=colorbar,
             metric=metric,
             save_format=format,
@@ -1143,6 +1244,7 @@ def plot(
                 defect_species=defect_species,
                 energies_dict=defect_energies_dict,
                 output_path=orig_path,
+                code=code,
                 add_colorbar=colorbar,
                 metric=metric,
                 save_format=format,
@@ -1176,7 +1278,7 @@ def plot(
 @click.option(
     "--code",
     help="Code to generate relaxation input files for. "
-    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims'.",
+    "Options: 'vasp', 'cp2k', 'espresso', 'castep', 'fhi-aims', 'ase'.",
     type=str,
     default="vasp",
     show_default=True,
@@ -1184,10 +1286,10 @@ def plot(
 @click.option(
     "--filename",
     "-f",
-    help="Name of the file containing the defect structures.",
+    help="Name of the file containing the defect structures. If unset, the default output "
+    "file for --code will be used (e.g. 'CONTCAR' for VASP)",
     type=str,
-    default="CONTCAR",
-    show_default=True,
+    default=None,
 )
 @click.option(
     "--min_energy",
@@ -1299,18 +1401,19 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
 @click.option(
     "--groundstate_filename",
     "-gsf",
-    help="File name to save the ground state structure as.",
+    help="File name to save the ground state structure as. If unset, the default file "
+    "name for --code will be used (e.g. 'POSCAR' for VASP, "
+    "'input_structure.xyz' for ASE)",
     type=str,
-    default="POSCAR",
-    show_default=True,
+    default=None,
 )
 @click.option(
     "--structure_filename",
     "-sf",
-    help="File name of the output structures/files.",
+    help="File name of the output structures/files. If unset, the default output "
+    "file for --code will be used (e.g. 'CONTCAR' for VASP, 'ase_relaxed.xyz' for ASE)",
     type=str,
-    default="CONTCAR",
-    show_default=True,
+    default=None,
 )
 @click.option(
     "--path",
@@ -1318,6 +1421,14 @@ def _running_in_defect_dir(path: str = ".", warning_substring: str = ""):
     help="Path to the top-level directory containing the defect folders. Defaults to current directory.",
     type=click.Path(exists=True, dir_okay=True),
     default=".",
+)
+@click.option(
+    "--code",
+    help="Code used to run the geometry optimisations. "
+    "Options: 'VASP', 'CP2K', 'espresso', 'CASTEP', 'FHI-aims', 'ase'.",
+    default="VASP",
+    type=str,
+    show_default=True,
 )
 @click.option(
     "--non_verbose",
@@ -1332,6 +1443,7 @@ def groundstate(
     groundstate_filename,
     structure_filename,
     path,
+    code: str,
     non_verbose,
 ):
     """
@@ -1339,9 +1451,10 @@ def groundstate(
     ``directory``) is created with the ground state structure (named
     ``groundstate_filename``) for each defect present in the specified path (if ``path`` is
     the top-level directory) or for the current defect if run within a defect folder.
-    If the name of the structure/output files is not specified, the code assumes ``CONTCAR``
-    (e.g. geometry optimisations performed with VASP). If using a different code,
-    please specify the name of the structure/output files.
+    If the name of the structure/output files is not specified, the default output file
+    for ``--code`` is used (e.g. ``CONTCAR`` for VASP, ``ase_relaxed.xyz`` for ASE).
+    If ``groundstate_filename`` is not set, a default name for ``--code`` is used
+    (e.g. ``POSCAR`` for VASP, ``input_structure.xyz`` for ASE).
     """
     from shakenbreak.energy_lowering_distortions import write_groundstate_structure  # avoid slow imports
 
@@ -1358,6 +1471,7 @@ def groundstate(
             groundstate_folder=directory,
             groundstate_filename=groundstate_filename,
             structure_filename=structure_filename,
+            code=code,
             verbose=not non_verbose,
         )
 
@@ -1369,6 +1483,7 @@ def groundstate(
         groundstate_folder=directory,
         groundstate_filename=groundstate_filename,
         structure_filename=structure_filename,
+        code=code,
         verbose=not non_verbose,
     )
 
