@@ -204,12 +204,6 @@ class IoTestCase(unittest.TestCase):
             atoms.info["converged"] = False
             ase.io.write(relaxed_file, atoms, format="extxyz")
 
-            # No energy in the file: skipped, instead of raising an error
-            relaxed_file = os.path.join(defect_dir, "Bond_Distortion_10.0%", "ase_relaxed.xyz")
-            atoms = ase.io.read(relaxed_file)
-            atoms.calc = None
-            ase.io.write(relaxed_file, atoms, format="extxyz")
-
             stdout = std_io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 parse_energies("v_Cd_0", tmp_dir, code="ase")
@@ -217,7 +211,54 @@ class IoTestCase(unittest.TestCase):
             assert "Dimer for v_Cd_0 is not fully relaxed" in stdout.getvalue()
             assert "Bond_Distortion_0.0% for v_Cd_0 is not fully relaxed" not in stdout.getvalue()
             assert loadfn(os.path.join(defect_dir, "v_Cd_0.yaml")) == {
-                "distortions": {-0.1: -101.0, 0.0: -100.2, "Dimer": -100.3},
+                "distortions": {-0.1: -101.0, 0.0: -100.2, 0.1: -100.1, "Dimer": -100.3},
+                "Unperturbed": -100.0,
+            }
+
+    def test_parse_energies_ase_unreadable_files(self):
+        """Test that ase_relaxed.xyz files without a readable energy are skipped with a warning."""
+        import ase.io
+        from test_cli import setup_ase_defect_dirs
+
+        energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,
+                "Bond_Distortion_0.0%": -100.2,
+                "Bond_Distortion_10.0%": -100.1,
+                "Dimer": -100.3,
+            },
+            "v_Cd_+1": {"Unperturbed": -100.0},
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+            defect_dir = os.path.join(tmp_dir, "v_Cd_0")
+            no_energy_file = os.path.join(defect_dir, "Bond_Distortion_0.0%", "ase_relaxed.xyz")
+            empty_file = os.path.join(defect_dir, "Bond_Distortion_10.0%", "ase_relaxed.xyz")
+            truncated_file = os.path.join(defect_dir, "Dimer", "ase_relaxed.xyz")
+
+            # Structure without an energy
+            atoms = ase.io.read(no_energy_file)
+            atoms.calc = None # Delete energy from file
+            ase.io.write(no_energy_file, atoms, format="extxyz")
+
+            # Empty file
+            open(empty_file, "w").close()
+
+            # File cut off partway through the list of atoms
+            os.truncate(truncated_file, os.path.getsize(truncated_file) // 2)
+
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                parse_energies("v_Cd_0", tmp_dir, code="ase")
+
+            messages = [str(warning.message) for warning in w]
+            for file in [no_energy_file, empty_file, truncated_file]:
+                assert any(f"No energy found in {file}" in message for message in messages)
+
+            # The other distortions are still parsed
+            assert loadfn(os.path.join(defect_dir, "v_Cd_0.yaml")) == {
+                "distortions": {-0.1: -101.0},
                 "Unperturbed": -100.0,
             }
 

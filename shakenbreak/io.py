@@ -233,21 +233,22 @@ def parse_energies(
 
     def parse_ase_energy(defect_dir, dist, energy, ase_out):
         """Parse ASE calculator energies from .xyz files."""
+        converged = False
         if os.path.exists(
             os.path.join(defect_dir, dist, "ase_relaxed.xyz")
         ):  # Default SnB output filename
             ase_out = os.path.join(defect_dir, dist, "ase_relaxed.xyz")
-        elif os.path.exists(os.path.join(defect_dir, dist, filename)):
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
             ase_out = os.path.join(defect_dir, dist, filename)
         if ase_out:
-            atoms = read(ase_out)
-            energy = None  # no calculator: no energy in the file
-            if atoms.calc is not None:
-                # Stored energy only (no calculation attempted); None if the file has no energy
-                energy = atoms.calc.get_property("energy", atoms, allow_calculation=False)
-            converged = atoms.info.get("converged", True)  # assume converged if flag not present
-        else:
-            converged = False
+            with contextlib.suppress(Exception):  # e.g. empty or truncated file
+                atoms = read(ase_out)
+                converged = atoms.info.get("converged", True)  # assume converged if flag not present
+                if atoms.calc is not None:  # no calculator: no energy in the file
+                    # None if the file has no energy
+                    energy = atoms.calc.get_property("energy", atoms, allow_calculation=False)
+            if energy is None:
+                warnings.warn(f"No energy found in {ase_out} (e.g. empty or incomplete file), skipping")
         return converged, energy, ase_out
 
     energies = {"distortions": {}}  # maps each distortion to the energy of the optimised structure
