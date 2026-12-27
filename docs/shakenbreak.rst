@@ -24,4 +24,5 @@ Submodules
   shakenbreak.analysis
   shakenbreak.plotting
   shakenbreak.energy_lowering_distortions
+  shakenbreak.mlip
   shakenbreak.cli

@@ -1,6 +1,13 @@
 Change Log
 ==========
 
+v3.5.0
+----------
+- **ASE / machine-learned interatomic potential (MLIP) workflow.** The ShakeNBreak workflow
+  (generate → run → parse → regenerate → groundstate) can now be run with ASE calculators.
+- New ``mlip`` module: ``relax_all()`` and ``relax_distortion_folder()`` can be used to relax distortions with any ASE calculator, with support for skipping converged folders and restarting from the last frame in a trajectory
+- New CLI command ``snb-run-ase`` to run relaxations with support for MACE and NequIP models.
+
 v3.4.5
 ----------
 - Fix bond distortions being applied around the wrong atom for substitutions and interstitials from
@@ -30,7 +37,6 @@ v3.4.5
 - Miscellaneous robustness updates, mostly for non-``VASP`` codes (output parsing, input files),
   ``identify_defect`` (e.g. ``defect_index=0``) and the CLI.
 
-
 v3.4.4
 ----------
 - Update ``doped`` requirement and use latest ``doped`` oxidation state functions.
@@ -39,13 +45,11 @@ v3.4.4
 - Remove deprecated ``pymatgen`` version check code.
 - Code cleanup, docs updates & minor bugfixes for extreme edge cases.
 
-
 v3.4.3
 ----------
 - Efficient oxidation state guessing using ``doped`` functions, along with handling of mixed-valence systems by @hwbng
 - Explicitly set charge in CP2K output files.
 - Minor bugfixes and robustness updates.
-
 
 v3.4.2
 ----------

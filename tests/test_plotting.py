@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from monty.serialization import loadfn
-from test_cli import if_present_rm
+from test_cli import if_present_rm, setup_ase_defect_dirs
 from test_energy_lowering_distortions import assert_not_called_with
 
 from shakenbreak import analysis, io, plotting
@@ -408,6 +408,41 @@ class PlottingDefectsTestCase(unittest.TestCase):
         assert (  # using sets here to ignore order of dicts
             set(energies_dict["distortions"]).union({"Unperturbed"}) == set(disp_dict)
         )
+
+    def test_get_displacement_dict_ase(self):
+        """Test _get_displacement_dict() with code="ase" (structures read from ase_relaxed.xyz)."""
+        energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+            "v_Cd_+1": {"Unperturbed": -100.0},
+        }
+        energies_dict = {
+            "distortions": {-0.1: -101.0, 0.0: -100.0, 0.1: -100.0, "Dimer": -100.0},
+            "Unperturbed": -100.0,
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                add_colorbar, energies_dict, disp_dict = plotting._get_displacement_dict(
+                    defect_species="v_Cd_0",
+                    output_path=tmp_dir,
+                    metric="max_dist",
+                    energies_dict=energies_dict,
+                    add_colorbar=True,
+                    code="ase",
+                )
+
+        # Structures found, so the colourbar is kept and every distortion has a displacement
+        assert add_colorbar
+        assert not [warning for warning in w if warning.category is UserWarning]
+        assert set(disp_dict) == {-0.1, 0.0, 0.1, "Dimer", "Unperturbed"}
+        assert set(energies_dict["distortions"]).union({"Unperturbed"}) == set(disp_dict)
 
     def test_save_plot(self):
         """Test _save_plot() function."""

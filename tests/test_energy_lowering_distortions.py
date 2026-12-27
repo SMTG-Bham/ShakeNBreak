@@ -11,7 +11,7 @@ import ase
 import numpy as np
 from doped.utils.efficiency import Structure
 from monty.serialization import dumpfn, loadfn
-from test_cli import if_present_rm
+from test_cli import if_present_rm, setup_ase_defect_dirs
 
 from shakenbreak import energy_lowering_distortions
 from shakenbreak.analysis import _cached_calculate_atomic_disp
@@ -44,6 +44,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
         self.CP2K_DATA_DIR = os.path.join(self.DATA_DIR, "cp2k")
         self.FHI_AIMS_DATA_DIR = os.path.join(self.DATA_DIR, "fhi_aims")
         self.ESPRESSO_DATA_DIR = os.path.join(self.DATA_DIR, "quantum_espresso")
+        self.ASE_DATA_DIR = os.path.join(self.DATA_DIR, "ase")
         self.V_Cd_minus_0pt55_structure = Structure.from_file(
             f"{self.VASP_CDTE_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_-55.0%/CONTCAR"
         )
@@ -89,6 +90,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
         self.orig_espresso_0pt3_files = os.listdir(
             f"{self.ESPRESSO_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_30.0%"
         )
+        self.orig_ase_0pt3_files = os.listdir(f"{self.ASE_DATA_DIR}/vac_1_Cd_0/Bond_Distortion_30.0%")
 
     def tearDown(self):
         # removed generated folders
@@ -108,6 +110,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             (self.CP2K_DATA_DIR, self.orig_cp2k_0pt3_files),
             (self.FHI_AIMS_DATA_DIR, self.orig_fhi_aims_0pt3_files),
             (self.ESPRESSO_DATA_DIR, self.orig_espresso_0pt3_files),
+            (self.ASE_DATA_DIR, self.orig_ase_0pt3_files),
         ]:  # everything but VASP data dir
             if_present_rm(os.path.join(data_dir, "vac_1_Cd_0", "fake_vac_1_Cd_0.yaml"))
             if_present_rm(os.path.join(data_dir, "vac_1_Cd_0", "vac_1_Cd_0.yaml"))
@@ -251,7 +254,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
         mock_print.assert_any_call(
             "Problem parsing final, low-energy structure for -0.35 bond distortion of "
             f"vac_1_Cd_-2 at {self.VASP_CDTE_DATA_DIR}/vac_1_Cd_-2/Bond_Distortion_-35.0"
-            "%/CONTCAR. This species will be skipped and will not be included in "
+            "%. This species will be skipped and will not be included in "
             "low_energy_defects (check relaxation calculation and folder)."
         )
         mock_print.assert_any_call("\nInt_Cd_2")
@@ -267,8 +270,8 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
         mock_print.assert_any_call("\nComparing and pruning defect structures across charge states...")
         mock_print.assert_any_call(
             "Problem parsing structures for vac_1_Cd_-1. This species will be skipped and will "
-            "not be included in low_energy_defects (check relaxation folders with CONTCARs "
-            "are present)."  # check this is skipped if no data
+            "not be included in low_energy_defects (check relaxation folders with output "
+            "structure files are present)."  # check this is skipped if no data
         )
         user_warnings = [warning for warning in w if warning.category is UserWarning]
         assert len(user_warnings) == 2  # No Int_Cd_2_+1 data and parsing not possible
@@ -366,7 +369,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             mock_print.assert_not_called_with(
                 "Problem parsing final, low-energy structure for -35.0% bond distortion of "
                 f"vac_1_Cd_-2 at {self.VASP_CDTE_DATA_DIR}/vac_1_Cd_-2/Bond_Distortion_-35.0"
-                "%/CONTCAR. This species will be skipped and will not be included in "
+                "%. This species will be skipped and will not be included in "
                 "low_energy_defects (check relaxation calculation and folder)."
             )
             mock_print.assert_any_call(
@@ -581,7 +584,7 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             mock_print.assert_any_call(
                 "Problem parsing final, low-energy structure for -0.35 bond distortion of "
                 f"vac_1_Cd_-2 at {self.VASP_CDTE_DATA_DIR}/vac_1_Cd_-2/Bond_Distortion_-35.0"
-                "%/CONTCAR. This species will be skipped and will not be included in "
+                "%. This species will be skipped and will not be included in "
                 "low_energy_defects (check relaxation calculation and folder)."
             )
             mock_print.assert_any_call("\nInt_Cd_2")
@@ -598,8 +601,8 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             mock_print.assert_any_call("\nComparing and pruning defect structures across charge states...")
             mock_print.assert_any_call(
                 "Problem parsing structures for vac_1_Cd_-1. This species will be skipped and will "
-                "not be included in low_energy_defects (check relaxation folders with CONTCARs "
-                "are present)."  # check this is skipped if no data
+                "not be included in low_energy_defects (check relaxation folders with output "
+                "structure files are present)."  # check this is skipped if no data
             )
             user_warnings = [warning for warning in w if warning.category is UserWarning]
             assert len(user_warnings) == 3  # No Int_Cd_2_+1 data (2) and too large rattle warnings
@@ -1167,3 +1170,157 @@ class EnergyLoweringDistortionsTestCase(unittest.TestCase):
             assert not os.path.exists(f"{tmp}/v_Ti_1/groundstate_POSCAR")
             with open(f"{tmp}/v_Ti_0/groundstate_POSCAR") as f:
                 assert f.read() == gs_contcar  # still written for other defects with all=True
+
+    def test_write_retest_inputs_ase(self):
+        """Test write_retest_inputs() with code="ase" (charge/spin of the target charge state)."""
+        import tempfile
+
+        # Energies (eV) of the fake ase_relaxed.xyz outputs (not used by write_retest_inputs)
+        energies = {
+            "v_Cd_0": {"Unperturbed": -100.0, "Bond_Distortion_-10.0%": -100.0},
+            "v_Cd_+1": {"Unperturbed": -100.0, "Bond_Distortion_-10.0%": -100.0},
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+
+            # Spin only differs between folders here, to check Unperturbed is used first
+            other_input = os.path.join(tmp_dir, "v_Cd_+1", "Bond_Distortion_-10.0%", "input_structure.xyz")
+            atoms = ase.io.read(other_input)
+            atoms.info["spin"] = 4
+            ase.io.write(other_input, atoms, format="extxyz")
+
+            # Structure parsed from the v_Cd_0 output, so it carries its charge (0), spin (1),
+            # calc_label and converged flag
+            distorted_structure = read_structure_w_ase(
+                os.path.join(tmp_dir, "v_Cd_0", "Bond_Distortion_-10.0%", "ase_relaxed.xyz")
+            )
+            low_energy_defects = {
+                "v_Cd": [
+                    {
+                        "charges": [0],
+                        "structures": [distorted_structure],
+                        "bond_distortions": [-0.1],
+                        "excluded_charges": {1},
+                    }
+                ]
+            }
+            energy_lowering_distortions.write_retest_inputs(
+                low_energy_defects, output_path=tmp_dir, code="ase"
+            )
+
+            new_input = os.path.join(
+                tmp_dir, "v_Cd_+1", "Bond_Distortion_-10.0%_from_0", "input_structure.xyz"
+            )
+            atoms = ase.io.read(new_input)
+            # Target charge, new folder name, spin from the target's Unperturbed, and no stale
+            # output info
+            assert atoms.info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+                "spin": 2,
+            }
+            assert "oxi_states" not in atoms.arrays
+            # No other files (e.g. the Unperturbed ase_relaxed.xyz output) copied over
+            assert os.listdir(os.path.dirname(new_input)) == ["input_structure.xyz"]
+            new_structure = Structure.from_ase_atoms(atoms)
+            assert _cached_calculate_atomic_disp(new_structure, distorted_structure)[0] < 0.01
+
+            # Target inputs without spin: charge still set, spin left out, with a warning
+            for dist_folder in ["Unperturbed", "Bond_Distortion_-10.0%"]:
+                input_file = os.path.join(tmp_dir, "v_Cd_+1", dist_folder, "input_structure.xyz")
+                atoms = ase.io.read(input_file)
+                atoms.info.pop("spin")
+                ase.io.write(input_file, atoms, format="extxyz")
+            shutil.rmtree(os.path.dirname(new_input))
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                energy_lowering_distortions.write_retest_inputs(
+                    low_energy_defects, output_path=tmp_dir, code="ase"
+                )
+            assert any("spin will not be set" in str(warning.message) for warning in w)
+            assert ase.io.read(new_input).info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+            }
+
+    def test_get_energy_lowering_distortions_ase(self):
+        """Test get_energy_lowering_distortions() with code="ase", writing the retest inputs."""
+        import tempfile
+
+        # Energies (eV) of the fake ase_relaxed.xyz outputs.
+        energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,  # energy-lowering distortion for v_Cd_0 only
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+            "v_Cd_+1": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -100.0,
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+            low_energy_defects = energy_lowering_distortions.get_energy_lowering_distortions(
+                output_path=tmp_dir,
+                code="ase",
+                write_input_files=True,
+            )
+
+            assert list(low_energy_defects) == ["v_Cd"]
+            distortion_dict = low_energy_defects["v_Cd"][0]
+            assert distortion_dict["charges"] == [0]
+            assert distortion_dict["bond_distortions"] == [-0.1]
+            assert distortion_dict["excluded_charges"] == {1}
+            assert np.isclose(distortion_dict["energy_diffs"][0], -1.0)
+
+            # Retest input written for v_Cd_+1, with its own charge and spin
+            new_input = os.path.join(
+                tmp_dir, "v_Cd_+1", "Bond_Distortion_-10.0%_from_0", "input_structure.xyz"
+            )
+            assert ase.io.read(new_input).info == {
+                "charge": 1,
+                "distortion": "Bond_Distortion_-10.0%_from_0",
+                "spin": 2,
+            }
+
+    def test_write_groundstate_structure_ase(self):
+        """Test write_groundstate_structure() with code="ase" (energies not parsed beforehand)."""
+        import tempfile
+
+        # Energies (eV) of the fake ase_relaxed.xyz outputs, with a different ground state for each
+        energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,  # ground state
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+            "v_Cd_+1": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.5,  # ground state
+                "Dimer": -100.0,
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+            # no filenames/folder: reads ase_relaxed.xyz, writes groundstate_input_structure.xyz
+            energy_lowering_distortions.write_groundstate_structure(
+                output_path=tmp_dir,
+                code="ase",
+            )
+
+            # Lowest-energy ase_relaxed.xyz copied for each defect species
+            for defect_species, energy in [("v_Cd_0", -101.0), ("v_Cd_+1", -100.5)]:
+                groundstate = ase.io.read(
+                    os.path.join(tmp_dir, defect_species, "groundstate_input_structure.xyz")
+                )
+                assert np.isclose(groundstate.get_potential_energy(), energy)

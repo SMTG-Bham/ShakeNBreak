@@ -13,9 +13,10 @@ import pytest
 from monty.serialization import dumpfn, loadfn
 from pandas.core.frame import DataFrame
 from pymatgen.core.structure import Element, Structure
-from test_cli import if_present_rm
+from test_cli import if_present_rm, setup_ase_defect_dirs
 
 from shakenbreak import analysis
+from shakenbreak.io import read_structure_w_ase
 
 
 class AnalyseDefectsTestCase(unittest.TestCase):
@@ -348,6 +349,36 @@ class AnalyseDefectsTestCase(unittest.TestCase):
         shutil.rmtree(
             os.path.join(self.VASP_CDTE_DATA_DIR, "vac_1_Cd_0/Bond_Distortion_-48.0%_High_Energy")
         )
+
+    def test_get_structures_ase(self):
+        """
+        Test get_structures() with code="ase" and no structure_filename (reads ase_relaxed.xyz).
+        """
+        import tempfile
+
+        energies = {
+            "v_Cd_0": {
+                "Unperturbed": -100.0,
+                "Bond_Distortion_-10.0%": -101.0,
+                "Bond_Distortion_0.0%": -100.0,
+                "Bond_Distortion_10.0%": -100.0,
+                "Dimer": -100.0,
+            },
+            "v_Cd_+1": {"Unperturbed": -100.0},
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            setup_ase_defect_dirs(tmp_dir, energies)
+            defect_structures_dict = analysis.get_structures(
+                defect_species="v_Cd_0", output_path=tmp_dir, code="ase"
+            )
+
+            assert set(defect_structures_dict) == {-0.1, 0.0, 0.1, "Dimer", "Unperturbed"}
+            # Structures parsed, rather than stored as "Not converged"
+            assert all(isinstance(struct, Structure) for struct in defect_structures_dict.values())
+            relaxed_structure = read_structure_w_ase(
+                os.path.join(tmp_dir, "v_Cd_0", "Bond_Distortion_-10.0%", "ase_relaxed.xyz")
+            )
+            assert defect_structures_dict[-0.1] == relaxed_structure
 
     def test_get_energies(self):
         """Test get_energies() function."""
