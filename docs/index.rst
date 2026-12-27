@@ -144,6 +144,7 @@ and/or papers listed in the :ref:`index:Literature` section useful.
 Studies using ``ShakeNBreak``
 =============================
 
+- A\. Treglia et al. **Deterministic Formation of Rhenium-Vacancy Complexes in Monolayer MoS₂** `ACS Nano <https://doi.org/10.1021/acsnano.6c16173>`__ 2026
 - R\. Claes, A. G. Squires and D. O. Scanlon **Resonant doping design for ternary n-type oxides: the case of CdSnO₃** `ChemRxiv <https://doi.org/10.26434/chemrxiv.15012056/v1>`__ 2026
 - M\. Kumar, B. S. Ferris, A. Isakov and R. B. Wexler **Periodic Trends in Oxygen Vacancy Formation Energies Across Binary Main-Group Metal Oxides** `arXiv <https://doi.org/10.48550/arXiv.2611.15297>`__ 2026
 - L\. Shi et al. **Defect compensation-limited carrier tuning reveals sulfur vacancy tolerance and an n-type growth window in β-AgBiS₂** `Journal of Materials Chemistry A <https://doi.org/10.1039/d6ta06121d>`__ 2026
