@@ -39,7 +39,7 @@ from pymatgen.io.vasp.sets import BadInputSetWarning
 from tqdm import tqdm
 
 from shakenbreak.analysis import _get_distortion_filename
-from shakenbreak.distortions import _get_stdev_and_d_min, distort_and_rattle
+from shakenbreak.distortions import _get_sorted_distances, _get_stdev_and_d_min, distort_and_rattle
 from shakenbreak.io import _read_input_file_lines, parse_fhi_aims_input, parse_qe_input
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1572,9 +1572,11 @@ class Distortions:
                 Optional argument to set the number of extra/missing charge
                 (negative of electron count change) for the input defects
                 in their neutral state, as a dictionary with format
-                {'defect_name': charge_change} where charge_change is the
-                negative of the number of extra/missing electrons.
-                (Default: None)
+                {'defect_name': charge_change} where charge_change is negative
+                for extra electrons (e.g. -2 for neutral Cd interstitials in
+                CdTe) and positive for missing electrons (e.g. +2 for neutral
+                Cd vacancies). If None (default), or for defects not in the
+                dictionary, this is calculated from the oxidation states.
             distortion_increment (:obj:`float`):
                 Bond distortion increment. Distortion factors will range from
                 0 to +/-0.6, in increments of ``distortion_increment``.
@@ -1755,11 +1757,13 @@ class Distortions:
                 f"instead. See `Distortions()` docstring!"
             )
 
-        if isinstance(distorted_atoms, dict) and (unmatched := distorted_atoms.keys() - self.defects_dict):
-            warnings.warn(
-                f"Defect names {unmatched} in `distorted_atoms` do not match any of the input defects "
-                f"({list(self.defects_dict)}), so will be ignored."
-            )
+        for arg in ("distorted_atoms", "dict_number_electrons_user"):
+            value = getattr(self, arg)
+            if isinstance(value, dict) and (unmatched := value.keys() - self.defects_dict):
+                warnings.warn(
+                    f"Defect names {unmatched} in `{arg}` do not match any of the input defects "
+                    f"({list(self.defects_dict)}), so will be ignored."
+                )
 
         list_of_defect_entries = next(iter(self.defects_dict.values()))
         defect_entry = list_of_defect_entries[0]
@@ -1767,22 +1771,11 @@ class Distortions:
             self.stdev = mc_rattle_kwargs.pop("stdev")
         else:
             bulk_primitive = defect_entry.defect.structure
-            sorted_distances = np.sort(bulk_primitive.distance_matrix.flatten())
-            # get first finite distance:
-            try:
-                min_distance = sorted_distances[sorted_distances > 0.5][0]
-            except IndexError:  # single-atom primitive cell
-                bulk_supercell = bulk_primitive * [2, 2, 2]
-                sorted_distances = np.sort(bulk_supercell.distance_matrix.flatten())
-                min_distance = sorted_distances[sorted_distances > 0.5][0]
+            sorted_distances = _get_sorted_distances(bulk_primitive)
+            if sorted_distances.size == 0:  # single-atom primitive cell
+                sorted_distances = _get_sorted_distances(bulk_primitive * [2, 2, 2])
 
-            self.stdev = _get_stdev_and_d_min(
-                [
-                    min_distance,
-                ],
-                d_min=np.inf,
-                stdev=None,
-            )[0]
+            self.stdev = _get_stdev_and_d_min(sorted_distances, stdev=None, d_min=np.inf)[0]
 
         if not list(self.defects_dict.values()):
             raise IndexError(
@@ -1967,8 +1960,8 @@ class Distortions:
                 Optional argument to set the number of extra/missing charge
                 (negative of electron count change) for the input defects,
                 as a dictionary with format {'defect_name': charge_change}
-                where charge_change is the negative of the number of
-                extra/missing electrons.
+                where charge_change is negative for extra electrons and
+                positive for missing electrons.
             defect_entry (:obj:`DefectEntry`):
                 ``DefectEntry`` in dictionary of defect_entries. Must be a
                 ``doped`` or ``pymatgen`` ``DefectEntry`` object.
@@ -1981,8 +1974,8 @@ class Distortions:
             :obj:`int`:
                 Number of extra/missing electrons for the defect.
         """
-        # If the user does not specify the electron count change, we calculate it:
-        if dict_number_electrons_user:
+        # If the user does not specify the electron count change for this defect, we calculate it:
+        if dict_number_electrons_user and defect_name in dict_number_electrons_user:
             number_electrons = dict_number_electrons_user[defect_name]
         else:
             number_electrons = _calc_number_electrons(defect_entry, defect_name, oxidation_states)
@@ -3096,9 +3089,11 @@ class Distortions:
                 Optional argument to set the number of extra/missing charge
                 (negative of electron count change) for the input defects
                 in their neutral state, as a dictionary with format
-                {'defect_name': charge_change} where charge_change is the
-                negative of the number of extra/missing electrons.
-                (Default: None)
+                {'defect_name': charge_change} where charge_change is negative
+                for extra electrons (e.g. -2 for neutral Cd interstitials in
+                CdTe) and positive for missing electrons (e.g. +2 for neutral
+                Cd vacancies). If None (default), or for defects not in the
+                dictionary, this is calculated from the oxidation states.
             distortion_increment (:obj:`float`):
                 Bond distortion increment. Distortion factors will range from
                 0 to +/-0.6, in increments of ``distortion_increment``.
@@ -3118,8 +3113,9 @@ class Distortions:
                 Optional argument to specify the neighbouring elements to
                 distort for each defect, in the form of a dictionary with
                 format {'defect_name': ['element1', 'element2', ...]}
-                (e.g {'vac_1_Cd': ['Te']}). If None, the closest neighbours to
-                the defect are chosen.
+                (e.g {'v_Cd_Td_Te2.83': ['Te']}; using the generated defect
+                names, without charge states). If None, the closest neighbours
+                to the defect are chosen.
                 (Default: None)
             distorted_atoms (:obj:`dict` or :obj:`list`):
                 Optional argument to specify the indices of the neighbouring
@@ -3127,8 +3123,8 @@ class Distortions:
                 indices starting from 0, matching python / ``pymatgen``
                 0-indexing), as a dictionary with format:
                 ``{'defect_name': [atom1, atom2, ...]}`` (e.g
-                ``{'vac_1_Cd': [0, 1]}``), or a list of indices to use for all
-                defects. These are mapped to the matching sites in the
+                ``{'v_Cd_Td_Te2.83': [0, 1]}``), or a list of indices to use
+                for all defects. These are mapped to the matching sites in the
                 generated defect supercells (``DefectEntry.sc_entry.structure``
                 in ``Distortions.defects_dict``; same element, assigned to
                 minimise the total site displacement, so relaxed or distorted

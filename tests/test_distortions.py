@@ -484,6 +484,17 @@ class DistortionTestCase(unittest.TestCase):
         assert np.isclose(_mean_disp(recentred, struc), 0, rtol=0, atol=5e-11)
         assert np.abs(recentred.distance_matrix - rattled.distance_matrix).max() < 1e-10
 
+    def test_rattle_defaults_ignore_H2_bond(self):
+        """
+        Test that the H-H bond of H2 (0.74 Å) is not taken as the host bond
+        length, when setting the default ``stdev`` and ``d_min``.
+        """
+        struc = self.V_Cd_struc.copy()
+        for z in (-0.37, 0.37):  # H2 at the Cd vacancy site
+            struc.append("H", [0, 0, z], coords_are_cartesian=True)
+        assert np.isclose(struc.get_distance(-1, -2), 0.74)
+        assert distortions._get_sorted_distances(struc)[0] > 2
+
     def test_local_mc_rattle_d_min_fallback_with_explicit_stdev(self):
         """
         Test the reduced-``d_min`` fallback in ``local_mc_rattle`` when both
@@ -492,7 +503,7 @@ class DistortionTestCase(unittest.TestCase):
         Previously failed due to a hidden bug.
         """
         # heavily distorted structure, so the initial ``d_min`` cannot be satisfied and the fallback
-        # (``sorted_distances[0] + stdev``) is triggered:
+        # (reducing ``d_min`` in 10% increments) is triggered:
         distorted = distortions.distort(self.V_Cd_struc, 2, 0.2, frac_coords=np.array([0, 0, 0]))[
             "distorted_structure"
         ]

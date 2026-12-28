@@ -546,66 +546,26 @@ def rattle(
     """
     ase_struct = structure.to_ase_atoms()
     if stdev is None or d_min is None:
-        if active_atoms is not None:
-            # select only the distances involving active_atoms
-            distance_matrix = structure.distance_matrix[active_atoms, :][:, active_atoms]
-        else:
-            distance_matrix = structure.distance_matrix
-
-        sorted_distances = np.sort(distance_matrix[distance_matrix > 0.8].flatten())
+        sorted_distances = _get_sorted_distances(structure, active_atoms)
         stdev, d_min = _get_stdev_and_d_min(sorted_distances, stdev, d_min)
 
     # restrict hiphive import to within rattle function here, to minimise dependencies (namely numba)
     from hiphive.structure_generation.rattle import generate_mc_rattled_structures
 
-    try:
-        rattled_ase_struct = generate_mc_rattled_structures(
-            ase_struct,
-            1,  # n_configs in hiphive <= 1.1, n_structures in hiphive >= 1.2
-            rattle_std=stdev,
-            d_min=d_min,
-            n_iter=n_iter,
-            active_atoms=active_atoms,
-            nbr_cutoff=nbr_cutoff,
-            width=width,
-            max_attempts=max_attempts,
-            max_disp=max_disp,
-            seed=seed,
-        )[0]
-
-    except Exception as ex:
-        if "attempts" not in str(ex):
-            raise ex
-
-        for i in range(1, 10):  # reduce d_min in 10% increments
-            reduced_d_min = d_min * float(1 - (i / 10))
-            try:
-                rattled_ase_struct = generate_mc_rattled_structures(
-                    ase_struct,
-                    1,  # n_configs in hiphive <= 1.1, n_structures in hiphive >= 1.2
-                    rattle_std=stdev,
-                    d_min=reduced_d_min,
-                    n_iter=n_iter,
-                    active_atoms=active_atoms,
-                    nbr_cutoff=nbr_cutoff,
-                    width=width,
-                    max_attempts=max(max_attempts, 7000),  # default is 5000
-                    max_disp=max_disp,
-                    seed=seed,
-                )[0]
-                break
-            except Exception as ex:
-                if "attempts" in str(ex):
-                    continue
-
-                raise ex
-
-        if verbose:
-            warnings.warn(
-                f"Initial rattle with d_min {d_min:.2f} \u212b failed (some bond lengths significantly "
-                f"smaller than this present), setting d_min to {reduced_d_min:.2f} \u212b for this defect."
-            )
-
+    rattled_ase_struct = _rattle_with_d_min_fallback(
+        generate_mc_rattled_structures,
+        ase_struct,
+        d_min=d_min,
+        max_attempts=max_attempts,
+        verbose=verbose,
+        rattle_std=stdev,
+        n_iter=n_iter,
+        active_atoms=active_atoms,
+        nbr_cutoff=nbr_cutoff,
+        width=width,
+        max_disp=max_disp,
+        seed=seed,
+    )
     return _remove_net_translation(Structure.from_ase_atoms(rattled_ase_struct), structure)
 
 
@@ -638,6 +598,48 @@ def _remove_net_translation(rattled_structure: Structure, structure: Structure) 
     return rattled_structure.translate_sites(
         range(len(rattled_structure)), -mean_disp, frac_coords=False, to_unit_cell=False
     )
+
+
+def _rattle_with_d_min_fallback(generate_structures, *args, d_min, max_attempts, verbose=False, **kwargs):
+    """
+    Get a rattled structure from the ``generate_structures`` Monte Carlo rattle
+    function, reducing ``d_min`` in 10% increments if rattling fails (due to
+    bond lengths significantly smaller than ``d_min`` being present).
+    """
+    for i in range(10):
+        reduced_d_min = d_min * float(1 - (i / 10))
+        try:
+            rattled_ase_struct = generate_structures(
+                *args, n_structures=1, d_min=reduced_d_min, max_attempts=max_attempts, **kwargs
+            )[0]
+            break
+        except Exception as ex:
+            if "attempts" not in str(ex) or i == 9:
+                raise
+
+        max_attempts = max(max_attempts, 7000)  # default is 5000
+
+    if i > 0 and verbose:
+        warnings.warn(
+            f"Initial rattle with d_min {d_min:.2f} \u212b failed (some bond lengths significantly "
+            f"smaller than this present), setting d_min to {reduced_d_min:.2f} \u212b for this defect."
+        )
+
+    return rattled_ase_struct
+
+
+def _get_sorted_distances(structure: Structure, active_atoms: list | None = None) -> np.ndarray:
+    """
+    Get the sorted interatomic distances (in Å) in ``structure``, using only
+    the distances between ``active_atoms`` if provided.
+
+    Distances up to 0.8 Å are ignored, as these are considered self-distances
+    or bonds much shorter than those of the host material (e.g. 0.74 Å for H2
+    molecules).
+    """
+    # ``None`` indexes as ``np.newaxis``, so all distances are kept if ``active_atoms`` is not set:
+    distances = structure.distance_matrix[active_atoms, :][:, active_atoms]
+    return np.sort(distances[distances > 0.8])
 
 
 def _get_stdev_and_d_min(
@@ -977,7 +979,7 @@ def _local_mc_rattle_displacements(
 
 
 def _generate_local_mc_rattled_structures(
-    atoms, site_index, n_configs, rattle_std, d_min, seed=42, **kwargs
+    atoms, site_index, n_structures, rattle_std, d_min, seed=42, **kwargs
 ) -> list:
     r"""
     Returns list of configurations after applying a Monte Carlo local
@@ -1016,7 +1018,7 @@ def _generate_local_mc_rattled_structures(
         site_index (:obj:`int`):
             Index of defect site in structure (for substitutions or
             interstitials), using ``python`` / ``pymatgen`` 0-indexing.
-        n_configs (:obj:`int`):
+        n_structures (:obj:`int`):
             Number of structures to generate
         rattle_std (:obj:`float`):
             Rattle amplitude (standard deviation in normal distribution).
@@ -1039,7 +1041,7 @@ def _generate_local_mc_rattled_structures(
     """
     rs = np.random.RandomState(seed)
     atoms_list = []
-    for _ in range(n_configs):
+    for _ in range(n_structures):
         atoms_tmp = atoms.copy()
         seed = rs.randint(1, 1000000000)
         displacements = _local_mc_rattle_displacements(
@@ -1127,13 +1129,8 @@ def local_mc_rattle(
         frac_coords = np.array(frac_coords)
 
     ase_struct = structure.to_ase_atoms()
-    if active_atoms is not None:  # select only the distances involving active_atoms:
-        distance_matrix = structure.distance_matrix[active_atoms, :][:, active_atoms]
-    else:
-        distance_matrix = structure.distance_matrix
-
-    sorted_distances = np.sort(distance_matrix[distance_matrix > 0.5].flatten())
     if stdev is None or d_min is None:
+        sorted_distances = _get_sorted_distances(structure, active_atoms)
         stdev, d_min = _get_stdev_and_d_min(sorted_distances, stdev, d_min)
 
     if isinstance(frac_coords, np.ndarray):  # Only for vacancies!
@@ -1145,49 +1142,21 @@ def local_mc_rattle(
             "Insufficient information to apply local rattle, no `site_index` or `frac_coords` provided."
         )
 
-    try:
-        local_rattled_ase_struct = _generate_local_mc_rattled_structures(
-            ase_struct,
-            site_index=site_index,
-            n_configs=1,
-            rattle_std=stdev,
-            d_min=d_min,
-            n_iter=n_iter,
-            active_atoms=active_atoms,
-            nbr_cutoff=nbr_cutoff,
-            width=width,
-            max_attempts=max_attempts,
-            max_disp=max_disp,
-            seed=seed,
-        )[0]
-
-    except Exception as ex:
-        if "attempts" not in str(ex):
-            raise ex
-
-        reduced_d_min = sorted_distances[0] + stdev
-        local_rattled_ase_struct = _generate_local_mc_rattled_structures(
-            ase_struct,
-            site_index=site_index,
-            n_configs=1,
-            rattle_std=stdev,
-            d_min=reduced_d_min,
-            n_iter=n_iter,
-            active_atoms=active_atoms,
-            nbr_cutoff=nbr_cutoff,
-            width=width,
-            max_attempts=max(7000, max_attempts),  # default is 5000
-            max_disp=max_disp,
-            seed=seed,
-        )[0]
-
-        if verbose:
-            warnings.warn(
-                f"Initial rattle with d_min {d_min:.2f} \u212b failed (some bond lengths "
-                f"significantly smaller than this present), setting d_min to"
-                f" {reduced_d_min:.2f} \u212b for this defect."
-            )
-
+    local_rattled_ase_struct = _rattle_with_d_min_fallback(
+        _generate_local_mc_rattled_structures,
+        ase_struct,
+        site_index,
+        d_min=d_min,
+        max_attempts=max_attempts,
+        verbose=verbose,
+        rattle_std=stdev,
+        n_iter=n_iter,
+        active_atoms=active_atoms,
+        nbr_cutoff=nbr_cutoff,
+        width=width,
+        max_disp=max_disp,
+        seed=seed,
+    )
     if isinstance(frac_coords, np.ndarray):
         local_rattled_ase_struct.pop(-1)  # remove fake V from vacancy structure
     return _remove_net_translation(Structure.from_ase_atoms(local_rattled_ase_struct), structure)

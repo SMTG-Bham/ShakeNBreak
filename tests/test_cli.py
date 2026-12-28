@@ -109,6 +109,7 @@ class CLITestCase(unittest.TestCase):
         return result, stdout, stderr, w
 
     def setUp(self):
+        os.chdir(file_path)  # where tearDown() cleans up
         self.DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
         self.EXAMPLE_RESULTS = os.path.join(self.DATA_DIR, "example_results")
         self.VASP_DIR = os.path.join(self.DATA_DIR, "vasp")
@@ -1847,13 +1848,34 @@ POTCAR:
         assert not os.path.exists(f"{defect_name}_+5")
         assert not os.path.exists(f"{defect_name}_-7")
 
+    def test_example_generate_all_config(self):
+        """Test that ``generate_all`` runs with the example config as is, with matching defect names."""
+        os.mkdir("pesky_defects")
+        for name, poscar in [("vac_1_Cd", "CdTe_V_Cd_POSCAR"), ("Int_Cd_2", "CdTe_Int_Cd_2_POSCAR")]:
+            shutil.copyfile(f"{self.VASP_CDTE_DATA_DIR}/{poscar}", f"pesky_defects/{name}_POSCAR")
+        bulk = f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR"
+        config = os.path.join(
+            os.path.dirname(file_path), "shakenbreak/SnB_input_files/example_generate_all_config.yaml"
+        )
+        result, _, _, w = self._run_cli(
+            ["generate_all", "-d", "pesky_defects/", "-b", bulk, "--config", config]
+        )
+        assert result.exit_code == 0
+        for message in ["not found in config file", "do not match any of the input defects"]:
+            assert not any(message in str(warning.message) for warning in w)
+        settings, defects_dict = loadfn(config), loadfn("SnB_generate_all_defects_dict.json")
+        for setting in ["distorted_elements", "dict_number_electrons_user"]:
+            assert settings[setting].keys() <= defects_dict.keys()  # otherwise ignored
+        # count from config for the interstitial (correct sign), and automatic count for the vacancy:
+        assert "Number of extra electrons in neutral state: 2" in result.output
+        assert "Number of missing electrons in neutral state: 2" in result.output
+
     def test_snb_generate_all_defect_position_without_charges(self):
         """
         Test ``generate_all`` with ``defect_index`` (including 0, previously ignored) or ``defect_coords``
         set for a defect in the config file, without ``charges`` (previously crashed) or with
         ``charge: 0``.
         """
-        os.chdir(os.path.dirname(__file__))  # where tearDown() cleans up
         v_cd = self.CdTe_bulk_struc.copy()
         v_cd.remove_sites([5])  # auto site-matching gives site 5, so site 0 must come from the config
         for position, charge, site in [
@@ -1864,7 +1886,10 @@ POTCAR:
             os.mkdir("pesky_defects")
             v_cd.to(filename="pesky_defects/v_Cd_POSCAR", fmt="poscar")
             with open("test_config.yml", "w") as fp:
-                fp.write(f"defects:\n  v_Cd:\n    {position}\n    {charge}\nbond_distortions: [0.3,]\n")
+                fp.write(
+                    f"defects:\n  v_Cd:\n    {position}\n    {charge}\nbond_distortions: [0.3,]\n"
+                    "dict_number_electrons_user: {v_Cd_Td_Te2.83: 3}\n"  # 2 if determined automatically
+                )
             result = self._run_cli(
                 [
                     "generate_all",
@@ -1878,6 +1903,7 @@ POTCAR:
             )[0]
             assert result.exit_code == 0
             assert f"with site Cd at {site}" in result.output  # user-specified site used
+            assert "Number of missing electrons in neutral state: 3" in result.output
             charge_states = [0] if charge else range(-3, 2)  # default charge states if not set
             assert sorted(i for i in os.listdir() if i.startswith("v_Cd_Td_Te2.83_")) == sorted(
                 f"v_Cd_Td_Te2.83_{'+' if q > 0 else ''}{q}" for q in charge_states

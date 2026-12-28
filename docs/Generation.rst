@@ -47,13 +47,13 @@ we'll get a warning and we'll need to specify the defect site with the ``--defec
             Te: -2
         distortion_increment: 0.1  # Bond distortion increment
         distorted_elements:  # (Default = None, distorts nearest neighbours)
-            vac_Cd_1:
+            Cd_i_C3v_Cd2.71:  # Name should match the generated defect folder (doped naming unless ``name`` is set, without charge)
                 Cd  # Distort Cd atoms near the Cd interstitial
 
         # Rattle section
         stdev: 0.25  # Rattle standard deviation (Default = 10% of auto-determined bulk bond length)
         d_min: 2.25  # Displacements that place atoms closer than d_min are penalised. (Default = 80% of auto-determined bulk bond length)
-        active_atoms: None  # Atoms to apply rattle displacement to. (Default = all atoms)
+        active_atoms: null  # Atoms to apply rattle displacement to. (Default = all atoms)
         max_attempts: 5000  # Limit for how many attempted rattle moves are allowed a single atom; if this limit is reached an `Exception` is raised
         max_disp: 2.0  # Rattle moves that yields a displacement larger than max_disp will always be rejected. Rarely occurs, mostly used as a safety net
         local_rattle: False  # If True, rattle displacements will tail-off as we more away from the defect site. Not recommended as typically worsens performance.
@@ -93,7 +93,7 @@ to the top-level directory containing the defect structures/folders with the ``-
 
 .. code:: bash
 
-    $ snb-generate-all --bulk bulk_structure.cif --defects defects_folder
+    $ snb-generate_all --bulk bulk_structure.cif --defects defects_folder
 
 By default, the code will look for the structure files
 (in ``cif`` or ``POSCAR`` format) present in the specified defects directory or in the immediate subdirectories. For example,
@@ -128,7 +128,7 @@ the following directory structures will be parsed correctly:
 
     .. code:: yaml
 
-        # Example config.yaml file for snb-generate-all
+        # Example config.yaml file for snb-generate_all
 
         # Defects section: to specify charge states and defect index/frac coords
         defects:
@@ -142,13 +142,13 @@ the following directory structures will be parsed correctly:
         # Distortion section
         distortion_increment: 0.1 # Increment for distortion range
         distorted_elements:  # (Default = None, distorts nearest neighbours)
-            Int_Cd_2:
-                Cd # Distort Cd atoms near the Cd interstitial
+            Cd_i_C3v_Cd2.71:  # Name should match the generated defect folders (doped naming, without charge), not your structure files/folders
+                Cd  # Distort Cd atoms near the Cd interstitial
 
         # Rattle section
         stdev: 0.25  # Rattle standard deviation (Default = 10% of auto-determined bulk bond length)
         d_min: 2.25  # Displacements that place atoms closer than d_min are penalised. (Default = 80% of auto-determined bulk bond length)
-        active_atoms: None  # Atoms to apply rattle displacement to. (Default = all atoms)
+        active_atoms: null  # Atoms to apply rattle displacement to. (Default = all atoms)
         max_attempts: 5000  # Limit for how many attempted rattle moves are allowed a single atom; if this limit is reached an `Exception` is raised
         max_disp: 2.0  # Rattle moves that yields a displacement larger than max_disp will always be rejected. Rarely occurs, mostly used as a safety net
         local_rattle: False  # If True, rattle displacements will tail-off as we more away from the defect site. Not recommended as typically worsens performance.
@@ -171,7 +171,7 @@ distortion folders with the relaxation input files and structures. If using ``VA
 .. code:: bash
 
     ./
-    |--- vac_1_Cd_0/
+    |--- v_Cd_Td_Te2.83_0/
     |       |--- Unperturbed
     |       |        |--- POSCAR
     |       |        |--- KPOINTS
@@ -184,7 +184,7 @@ distortion folders with the relaxation input files and structures. If using ``VA
     |       | ...
     |
     |
-    |--- vac_1_Cd_-1/
+    |--- v_Cd_Td_Te2.83_-1/
             |--- Unperturbed
             |        |--- POSCAR
             |        | ...

@@ -44,7 +44,7 @@ setup(
         "ase>=3.23",  #
         "pandas>=1.1.0",
         "seaborn",
-        "hiphive>=1.0",  # nbr_cutoff not defined in previous versions of mc_rattle
+        "hiphive>=1.2",  # previous versions require numpy<1.22 and use n_configs, not n_structures
         "monty",
         "click>8.0",
         "importlib_metadata",

@@ -3760,6 +3760,21 @@ class InputTestCase(unittest.TestCase):
         assert "Bond_Distortion_-80.0%" in V_Cd_distortions_dict
         assert "Bond_Distortion_-75.0%" in V_Cd_distortions_dict
 
+    def test_dict_number_electrons_user_unmatched(self):
+        """Test the automatic electron count (and warning) for names not matching the input defects."""
+        for name in ["v_Cd_C1_Se2.68", "typo"]:
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                dist = input.Distortions(
+                    [self.V_Cd_in_CdSeTe_entry],
+                    dict_number_electrons_user={name: 0},
+                    bond_distortions=[-0.2],
+                )
+            typo = name == "typo"
+            assert any("do not match any of the input defects" in str(i.message) for i in w) == typo
+            charges = dist.apply_distortions()[1]["defects"]["v_Cd_C1_Se2.68"]["charges"]
+            assert charges[0]["num_nearest_neighbours"] == (2 if typo else 0)
+
     def test_apply_distortions_indices(self):
         """Test apply_distortions() method when specifying indices of atoms to distort."""
         dist = input.Distortions(
