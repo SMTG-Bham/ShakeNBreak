@@ -32,7 +32,7 @@ jobs:
         run: |
           # (first output line is ``shakenbreak (<latest version>)``; the ``LATEST:`` line is only printed if installed)
           current_pip_version=$(pip index versions shakenbreak | awk 'NR==1 {gsub(/[()]/, "", $2); print $2}')
-          current_repo_version=$(grep version setup.py | awk -F\" '{print $2}' | head -1)
+          current_repo_version=$(grep '^version' pyproject.toml | awk -F\" '{print $2}' | head -1)
           if [ "$current_pip_version" != "$current_repo_version" ]; then
             echo "version_changed=true" >> $GITHUB_ENV
           else
@@ -56,7 +56,7 @@ jobs:
         if: env.version_changed == 'true'
         run: |
           awk 'BEGIN {p = 0} {a = 0 }; /^v\d*.\d*.\d*./ { p += 1; a = 1}; p + a == 1 { print } ' CHANGELOG.rst | sed -e '1,1d' | sed  -e '/./,$!d' -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release_info.txt
-          echo "version=$(grep version setup.py | awk -F\" '{print $2}' | head -1)" >> $GITHUB_ENV
+          echo "version=$(grep '^version' pyproject.toml | awk -F\" '{print $2}' | head -1)" >> $GITHUB_ENV
 
       - name: Release
         if: env.version_changed == 'true'
