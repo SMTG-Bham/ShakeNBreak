@@ -22,6 +22,7 @@ from shakenbreak.io import (
     parse_energies,
     parse_fhi_aims_input,
     parse_qe_input,
+    parse_structure,
     read_structure_w_ase,
     read_vasp_structure,
 )
@@ -104,6 +105,13 @@ class IoTestCase(unittest.TestCase):
         structure = read_structure_w_ase(path)
         test_structure = Structure.from_file(os.path.join(self.DATA_DIR, "castep/POSCAR"))
         assert _cached_calculate_atomic_disp(test_structure, structure)[0] < 0.01
+        # CASTEP warnings in the file aren't raised, as ``snb-regenerate`` skips structures with warnings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            read_structure_w_ase(
+                os.path.join(self.DATA_DIR, "castep/vac_1_Cd_0/Bond_Distortion_30.0%/geom.castep")
+            )
+        assert not [warning for warning in w if warning.category is UserWarning]
 
     def test_read_fhi_aims_structure(self):
         """Test reading of FHI-aims structure outputs."""
@@ -116,6 +124,10 @@ class IoTestCase(unittest.TestCase):
         structure = read_structure_w_ase(path)
         test_structure = Structure.from_file(os.path.join(self.DATA_DIR, "fhi_aims/POSCAR_geom"))
         assert _cached_calculate_atomic_disp(test_structure, structure)[0] < 0.01
+        # Test default structure file
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copyfile(path, f"{tmp}/geometry.in.next_step")
+            assert parse_structure("fhi-aims", tmp) == structure
 
     def test_parse_qe_input(self):
         """Test parse_qe_input() function."""

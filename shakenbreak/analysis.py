@@ -481,9 +481,6 @@ def get_energies(
             Path to top-level directory containing ``defect_species``
             subdirectories.
             (Default: current directory)
-        distortion_increment (:obj:`float`):
-            Bond distortion increment. Recommended values: 0.1-0.3
-            (Default: 0.1)
         units (:obj:`str`):
             Energy units for outputs (either 'eV' or 'meV').
             (Default: "eV")
@@ -590,7 +587,7 @@ def calculate_struct_comparison(
         ref_structure (:obj:`str` or :obj:`float` or :obj:`Structure`):
             Structure to use as a reference for comparison (to compute
             atomic displacements). Either as a key from
-            ``defect_structures_dict`` (e.g. '-0.4' for ``"Bond_Distortion_-40.0%"``)
+            ``defect_structures_dict`` (e.g. -0.4 for ``"Bond_Distortion_-40.0%"``)
             or a ``pymatgen`` ``Structure`` object (to compare with a specific external
             structure).
             (Default: "Unperturbed")
@@ -696,7 +693,7 @@ def compare_structures(
         ref_structure (:obj:`str` or :obj:`float` or :obj:`Structure`):
             Structure to use as a reference for comparison (to compute
             atomic displacements). Either as a key from
-            ``defect_structures_dict`` (e.g. '-0.4' for ``"Bond_Distortion_-40.0%"``)
+            ``defect_structures_dict`` (e.g. -0.4 for ``"Bond_Distortion_-40.0%"``)
             or a ``pymatgen`` ``Structure`` object (to compare with a specific external
             structure).
             (Default: "Unperturbed")

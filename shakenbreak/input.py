@@ -43,7 +43,6 @@ from shakenbreak.distortions import _get_sorted_distances, _get_stdev_and_d_min,
 from shakenbreak.io import _read_input_file_lines, parse_fhi_aims_input, parse_qe_input
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
-default_potcar_dict = loadfn(f"{MODULE_DIR}/SnB_input_files/default_POTCARs.yaml")
 # Load default INCAR settings for the ShakeNBreak geometry relaxations
 default_incar_settings = loadfn(os.path.join(MODULE_DIR, "SnB_input_files/incar.yaml"))
 
@@ -291,14 +290,14 @@ def _create_vasp_input(
             object. If not set (default), Γ-only ``KPOINTS`` are used, unless
             ``KSPACING`` is set in ``user_incar_settings``.
         user_potcar_functional (str):
-            POTCAR functional to use. Default is "PBE" and if this fails,
-            tries "PBE_52", then "PBE_54".
+            POTCAR functional to use. Default is "PBE", for which the newest
+            installed library of "PBE_64", "PBE_54", "PBE_52" or "PBE" is used.
         user_potcar_settings (:obj:`dict`):
             Dictionary of user VASP POTCAR settings, to overwrite/update
             the ``doped`` defaults (e.g. {'Fe': 'Fe_pv', 'O': 'O'}}). Highly
             recommended to look at output ``POTCAR``\s, or
-            ``shakenbreak/SnB_input_files/default_POTCARs.yaml``, to see what
-            the default ``POTCAR`` settings are. (Default: None)
+            ``doped/VASP_sets/PotcarSet.yaml``, to see what the default
+            ``POTCAR`` settings are. (Default: None)
         output_path (:obj:`str`):
             Path to directory in which to write distorted defect structures and
             calculation inputs.
@@ -435,8 +434,6 @@ def _create_vasp_input(
 
     os.makedirs(os.path.join(output_path, defect_name), exist_ok=True)
 
-    potcar_settings = copy.deepcopy(default_potcar_dict)["POTCAR"]
-    potcar_settings.update(user_potcar_settings or {})
     incar_settings = copy.deepcopy(default_incar_settings)
     incar_settings.update(user_incar_settings or {})
     single_defect_dict = next(iter(distorted_defect_dict.values()))
@@ -457,7 +454,7 @@ def _create_vasp_input(
         user_incar_settings=incar_settings,
         user_kpoints_settings=user_kpoints_settings,
         user_potcar_functional=user_potcar_functional,
-        user_potcar_settings=potcar_settings,
+        user_potcar_settings=user_potcar_settings,
         poscar_comment=None,
     )
 
@@ -951,6 +948,8 @@ def identify_defect(
             if auto_matching_defect_site_index is not None
             else auto_matching_bulk_site_index
         )
+        # user index can be negative (e.g. -1 for last site):
+        user_index %= len(bulk_struct if defect_type == "vacancy" else defect_struct)
         if user_index != auto_index:
             if defect_type == "vacancy":
                 auto_matching_defect_site = bulk_struct[auto_index]
@@ -1757,7 +1756,7 @@ class Distortions:
                 f"instead. See `Distortions()` docstring!"
             )
 
-        for arg in ("distorted_atoms", "dict_number_electrons_user"):
+        for arg in ("distorted_atoms", "distorted_elements", "dict_number_electrons_user"):
             value = getattr(self, arg)
             if isinstance(value, dict) and (unmatched := value.keys() - self.defects_dict):
                 warnings.warn(
@@ -1898,44 +1897,6 @@ class Distortions:
             },
             "defects": {},
         }  # dict with distortion parameters, useful for posterior analysis
-
-    def _parse_distorted_element(
-        self,
-        defect_name,
-        distorted_elements: dict | None,
-    ) -> str | list[str] | None:
-        """
-        Parse the user-defined distorted elements for a given defect
-        (if given).
-
-        Args:
-            defect_name (:obj:`str`):
-                Name of the defect for which to parse the distorted elements.
-            distorted_elements (:obj:`dict`):
-                Dictionary of distorted elements for each defect, in the form
-                of {'defect_name': ['element1', 'element2', ...]}
-                (e.g {'vac_1_Cd': ['Te']}).
-
-        Returns:
-            Union[str, None, list[str]]:
-                Neighbouring element(s) to distort, or None if no element is
-                specified.
-        """
-        # Specific elements to distort
-        if distorted_elements:
-            try:
-                distorted_element = distorted_elements[defect_name]
-            except KeyError:
-                warnings.warn(
-                    "Problem reading the keys in distorted_elements. Are they the correct defect "
-                    "names (without charge states)? Proceeding without discriminating which "
-                    "neighbour elements to distort.",
-                )
-                distorted_element = None
-
-        else:
-            distorted_element = None
-        return distorted_element  # may be str or list
 
     def _parse_number_electrons(
         self,
@@ -2294,10 +2255,7 @@ class Distortions:
 
             # Parse distortion specifications given by user for neutral
             # defect and use ShakeNBreak defaults if not given
-            distorted_element = self._parse_distorted_element(
-                defect_name=defect_name,
-                distorted_elements=self.distorted_elements,
-            )
+            distorted_element = (self.distorted_elements or {}).get(defect_name)
             distorted_atoms = self.distorted_atoms  # list of indices (for all defects), or...
             if isinstance(distorted_atoms, dict):  # ...{defect_name: [indices]} (defaults if not listed)
                 distorted_atoms = distorted_atoms.get(defect_name)
@@ -2467,16 +2425,15 @@ class Distortions:
                 object. If not set (default), Γ-only ``KPOINTS`` are used,
                 unless ``KSPACING`` is set in ``user_incar_settings``.
             user_potcar_functional (str):
-                POTCAR functional to use. Default is "PBE" and if this fails,
-                tries "PBE_52", then "PBE_54".
+                POTCAR functional to use. Default is "PBE", for which the
+                newest installed library of "PBE_64", "PBE_54", "PBE_52" or
+                "PBE" is used.
             user_potcar_settings (:obj:`dict`):
                 Dictionary of user VASP POTCAR settings, to overwrite/update
                 the ``doped`` defaults (e.g. {'Fe': 'Fe_pv', 'O': 'O'}}). Highly
                 recommended to look at output ``POTCAR``\s, or
-                ``shakenbreak/SnB_input_files/default_POTCARs.yaml``, to see what
-                the default ``POTCAR`` settings are. (Default: None)
-            write_files (:obj:`bool`):
-                Whether to write output files (Default: True)
+                ``doped/VASP_sets/PotcarSet.yaml``, to see what the default
+                ``POTCAR`` settings are. (Default: None)
             output_path (:obj:`str`):
                 Path to directory in which to write distorted defect structures
                 and calculation inputs.
@@ -2828,7 +2785,7 @@ class Distortions:
         output_path: str = ".",
         verbose: bool | None = None,
         profile: AimsProfile | None = None,
-        ase_calculator: Aims | None = None,  # TODO: Remove in v3.4.6
+        ase_calculator: Aims | None = None,  # TODO: Remove in v3.6.0
     ) -> tuple[dict, dict]:
         """
         Generates input geometry and control files for FHI-aims relaxations
@@ -2872,7 +2829,7 @@ class Distortions:
                 ``AimsProfile(command="fhiaims.x")``.
             ase_calculator (:obj:`Aims`, optional):
                 Deprecated alias for ``aims``. Will be removed in
-                ShakeNBreak v3.4.6.
+                ShakeNBreak v3.6.0.
 
         Returns:
             :obj:`tuple`:
@@ -2882,10 +2839,10 @@ class Distortions:
         if ase_calculator is not None:
             warnings.warn(
                 "The `ase_calculator` argument of `write_fhi_aims_files` is deprecated and will be "
-                "removed in ShakeNBreak v3.4.6. Use `aims` instead.",
+                "removed in ShakeNBreak v3.6.0. Use `aims` instead.",
                 DeprecationWarning,
                 stacklevel=2,
-            )  # TODO: Remove in v3.4.6
+            )  # TODO: Remove in v3.6.0
             if aims is None:
                 aims = ase_calculator
 

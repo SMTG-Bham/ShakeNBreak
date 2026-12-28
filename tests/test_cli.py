@@ -1853,15 +1853,18 @@ POTCAR:
         os.mkdir("pesky_defects")
         for name, poscar in [("vac_1_Cd", "CdTe_V_Cd_POSCAR"), ("Int_Cd_2", "CdTe_Int_Cd_2_POSCAR")]:
             shutil.copyfile(f"{self.VASP_CDTE_DATA_DIR}/{poscar}", f"pesky_defects/{name}_POSCAR")
+        os.chdir("pesky_defects")  # ``--defects`` defaults to the current directory
         bulk = f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR"
         config = os.path.join(
             os.path.dirname(file_path), "shakenbreak/SnB_input_files/example_generate_all_config.yaml"
         )
-        result, _, _, w = self._run_cli(
-            ["generate_all", "-d", "pesky_defects/", "-b", bulk, "--config", config]
-        )
+        result, _, _, w = self._run_cli(["generate_all", "-b", bulk, "--config", config])
         assert result.exit_code == 0
-        for message in ["not found in config file", "do not match any of the input defects"]:
+        for message in [
+            "not found in config file",
+            "do not match any of the input defects",
+            "predicted a different defect site",  # also given for negative ``defect_index`` previously
+        ]:
             assert not any(message in str(warning.message) for warning in w)
         settings, defects_dict = loadfn(config), loadfn("SnB_generate_all_defects_dict.json")
         for setting in ["distorted_elements", "dict_number_electrons_user"]:
@@ -1869,6 +1872,25 @@ POTCAR:
         # count from config for the interstitial (correct sign), and automatic count for the vacancy:
         assert "Number of extra electrons in neutral state: 2" in result.output
         assert "Number of missing electrons in neutral state: 2" in result.output
+        assert os.path.exists("v_Cd_Td_Te2.83_0/Dimer")  # default for vacancies
+
+    def test_potcar_functional_config(self):
+        """
+        Test that ``POTCAR_FUNCTIONAL`` in the config file is used, and that the ``snb-generate`` example
+        config (with all options commented out) gives the defaults; both previously failed.
+        """
+        os.mkdir("pesky_defects")
+        os.chdir("pesky_defects")  # ``--defects`` defaults to the current directory
+        shutil.copyfile(f"{self.VASP_CDTE_DATA_DIR}/CdTe_V_Cd_POSCAR", "v_Cd_POSCAR")
+        bulk = f"{self.VASP_CDTE_DATA_DIR}/CdTe_Bulk_Supercell_POSCAR"
+        with open("test_config.yml", "w") as fp:
+            fp.write("POTCAR_FUNCTIONAL: PBE_54\ndefects:  # empty section")
+        example = f"{os.path.dirname(file_path)}/shakenbreak/SnB_input_files/example_generate_config.yaml"
+        for config, functional in [("test_config.yml", "PBE_54"), (example, "PBE")]:
+            for command in [["generate", "-d", "v_Cd_POSCAR"], ["generate_all"]]:
+                with patch("shakenbreak.input.Distortions.write_vasp_files") as write_vasp_files:
+                    self._run_cli([*command, "-b", bulk, "--config", config])
+                assert write_vasp_files.call_args.kwargs["user_potcar_functional"] == functional
 
     def test_snb_generate_all_defect_position_without_charges(self):
         """
@@ -3218,6 +3240,10 @@ Chosen VASP error message: {error_string}
         )
 
         assert csv_content == file
+
+        # test with distorted structure as reference:
+        result = self._run_cli(["analyse", "-d", defect, "-p", self.EXAMPLE_RESULTS, "-ref", "-0.4"])[0]
+        assert "Comparing structures to -40.0% bond distorted structure..." in result.output
         [
             os.remove(f"{self.EXAMPLE_RESULTS}/{defect}/{file}")
             for file in os.listdir(f"{self.EXAMPLE_RESULTS}/{defect}")
@@ -3244,6 +3270,12 @@ Chosen VASP error message: {error_string}
         )
         assert os.path.exists(f"{self.EXAMPLE_RESULTS}/pesky_defects/{defect_name}/{defect_name}.csv")
         assert os.path.exists(f"{self.EXAMPLE_RESULTS}/pesky_defects/v_Ti_0/v_Ti_0.csv")
+        shutil.rmtree(f"{self.EXAMPLE_RESULTS}/pesky_defects/{defect_name}/Bond_Distortion_-40.0%")
+        result, _, _, w = self._run_cli(
+            ["analyse", "-p", f"{self.EXAMPLE_RESULTS}/pesky_defects", "-ref", "-0.4"]
+        )
+        assert any(f"Skipping {defect_name}." in str(warning.message) for warning in w)
+        assert f"Saved results to {self.EXAMPLE_RESULTS}/pesky_defects/v_Ti_0/v_Ti_0.csv" in result.output
         shutil.rmtree(f"{self.EXAMPLE_RESULTS}/pesky_defects/")
         # Test non-existent defect
         name = "v_Ti_-2"

@@ -754,7 +754,6 @@ def _format_legend(
 def plot_all_defects(
     defect_charges_dict: dict,
     output_path: str = ".",
-    code: str = "vasp",
     add_colorbar: bool = False,
     metric: str = "max_dist",
     max_energy_above_unperturbed: float = 0.5,
@@ -767,6 +766,7 @@ def plot_all_defects(
     save_format: str = "png",
     verbose: bool = False,
     close_figures: bool = False,
+    code: str = "vasp",
 ) -> dict:
     """
     Convenience function to quickly analyse a range of defects and identify those
@@ -780,11 +780,6 @@ def plot_all_defects(
             Path to top-level directory with your distorted defect calculations and
             distortion_metadata.json file.
             (Default: current directory)
-        code (:obj:`str`, optional):
-            Code used for the geometry relaxations, used to parse the
-            structures for the colorbar. Valid code names are: "vasp",
-            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
-            (Default: "vasp")
         add_colorbar (:obj:`bool`):
             Whether to add a colorbar indicating structural similarity between
             each structure and the unperturbed one.
@@ -829,6 +824,11 @@ def plot_all_defects(
             Recommended to use if plotting many defects at once, in which case figures will
             be saved to disk and not displayed.
             (Default: False)
+        code (:obj:`str`, optional):
+            Code used for the geometry relaxations, used to parse the
+            structures for the colorbar. Valid code names are: "vasp",
+            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
+            (Default: "vasp")
 
     Returns:
         :obj:`dict`:
@@ -961,7 +961,6 @@ def plot_defect(
     defect_species: str,
     energies_dict: dict,
     output_path: str | None = ".",
-    code: str = "vasp",
     neighbour_atom: str | None = None,
     num_nearest_neighbours: int | None = None,
     add_colorbar: bool | None = False,
@@ -977,6 +976,7 @@ def plot_defect(
     save_format: str | None = "png",
     verbose: bool = False,
     close_figure: bool = False,
+    code: str = "vasp",
     include_site_info_in_name: bool | None = None,
 ) -> Figure | None:
     """
@@ -993,11 +993,6 @@ def plot_defect(
             Path to top-level directory with your distorted defect calculations
             (to calculate structure comparisons and save plots)
             (Default: current directory)
-        code (:obj:`str`, optional):
-            Code used for the geometry relaxations, used to parse the
-            structures for the colorbar. Valid code names are: "vasp",
-            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
-            (Default: "vasp")
         neighbour_atom (:obj:`str`):
             Name(s) of distorted neighbour atoms (e.g. 'Cd'). If not specified,
             will be parsed from distortion_metadata.json file.
@@ -1030,7 +1025,7 @@ def plot_defect(
             sites. (Default: False)
         include_site_info_in_name (:obj:`bool`):
             Deprecated alias for ``include_site_info``. Will be removed in
-            ShakeNBreak v3.4.6; use ``include_site_info`` instead.
+            ShakeNBreak v3.6.0; use ``include_site_info`` instead.
         style_file (PathLike):
             Path to a mplstyle file to use for the plot. If None (default),
             uses the default ShakeNBreak style (``shakenbreak.mplstyle``).
@@ -1058,6 +1053,11 @@ def plot_defect(
             usage. Recommended to use if plotting many defects at once, in
             which case figure will be saved to disk and not displayed.
             (Default: False)
+        code (:obj:`str`, optional):
+            Code used for the geometry relaxations, used to parse the
+            structures for the colorbar. Valid code names are: "vasp",
+            "espresso", "cp2k", "castep", "fhi-aims" and "ase" (case insensitive).
+            (Default: "vasp")
 
     Returns:
         :obj:`mpl.figure.Figure`:
@@ -1066,10 +1066,10 @@ def plot_defect(
     if include_site_info_in_name is not None:
         warnings.warn(
             "The `include_site_info_in_name` argument of `plot_defect` is deprecated and will be "
-            "removed in ShakeNBreak v3.4.6. Use `include_site_info` instead.",
+            "removed in ShakeNBreak v3.6.0. Use `include_site_info` instead.",
             DeprecationWarning,
             stacklevel=2,
-        )  # TODO: Remove in v3.4.6
+        )  # TODO: Remove in v3.6.0
         include_site_info = include_site_info_in_name
 
     # Ensure necessary directories exist, and raise error if not
@@ -1436,7 +1436,7 @@ def plot_colorbar(
             sites. (Default: False)
         include_site_info_in_name (:obj:`bool`):
             Deprecated alias for ``include_site_info``. Will be removed in
-            ShakeNBreak v3.4.6; use ``include_site_info`` instead.
+            ShakeNBreak v3.6.0; use ``include_site_info`` instead.
         num_nearest_neighbours (:obj:`int`):
             Number of distorted neighbour atoms (e.g. 2)
             (Default: None)
@@ -1488,10 +1488,10 @@ def plot_colorbar(
     if include_site_info_in_name is not None:
         warnings.warn(
             "The `include_site_info_in_name` argument of `plot_colorbar` is deprecated and will be "
-            "removed in ShakeNBreak v3.4.6. Use `include_site_info` instead.",
+            "removed in ShakeNBreak v3.6.0. Use `include_site_info` instead.",
             DeprecationWarning,
             stacklevel=2,
-        )  # TODO: Remove in v3.4.6
+        )  # TODO: Remove in v3.6.0
         include_site_info = include_site_info_in_name
 
     with plt.style.context(style_file or f"{MODULE_DIR}/shakenbreak.mplstyle"):
@@ -1631,7 +1631,7 @@ def plot_datasets(
             sites. (Default: False)
         include_site_info_in_name (:obj:`bool`):
             Deprecated alias for ``include_site_info``. Will be removed in
-            ShakeNBreak v3.4.6; use ``include_site_info`` instead.
+            ShakeNBreak v3.6.0; use ``include_site_info`` instead.
         neighbour_atom (:obj:`str`):
             Name(s) of distorted neighbour atoms (e.g. 'Cd')
         title (:obj:`str`, optional):
@@ -1685,10 +1685,10 @@ def plot_datasets(
     if include_site_info_in_name is not None:
         warnings.warn(
             "The `include_site_info_in_name` argument of `plot_datasets` is deprecated and will be "
-            "removed in ShakeNBreak v3.4.6. Use `include_site_info` instead.",
+            "removed in ShakeNBreak v3.6.0. Use `include_site_info` instead.",
             DeprecationWarning,
             stacklevel=2,
-        )  # TODO: Remove in v3.4.6
+        )  # TODO: Remove in v3.6.0
         include_site_info = include_site_info_in_name
 
     with plt.style.context(style_file or f"{MODULE_DIR}/shakenbreak.mplstyle"):

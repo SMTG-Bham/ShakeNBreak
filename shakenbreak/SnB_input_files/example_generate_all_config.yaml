@@ -5,7 +5,7 @@ oxidation_states:
   Cd: 2
   Te: -2
 distortion_increment: 0.1
-bond_distortions: [-0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+# bond_distortions: [-0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]  # If set, only these are applied, instead of the defaults (from distortion_increment, plus "Dimer" for vacancies)
 distorted_elements:  # (Default = None, distorts nearest neighbours)
   Cd_i_C3v_Cd2.71:  # Name should match the generated defect folders (doped naming, without charge), not your structure files/folders
     Cd

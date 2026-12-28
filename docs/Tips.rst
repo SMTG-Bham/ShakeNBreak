@@ -128,11 +128,11 @@ to:
 - **Not** specify initial magnetic moments for each atom (``MAGMOM`` in ``VASP``). Generally, the lattice distortion is
   enough to localise the charge in the defect vicinity, with the advantage of less bias as the user does not have to
   specify the atoms where the charge is localised. If the defect is surrounded by two types of ions, and the charge is
-  expected to preferentially localise in one of them, you can use the ``neighbour_elements`` keyword to only distort the
-  specified element (see next section).
+  expected to preferentially localise in one of them, you can use the ``distorted_elements`` keyword to only distort the
+  specified element (see below).
 
 - Specify the total magnetic moment (``NUPDOWN`` in ``VASP``). We recommend to use a wider distortion mesh
-  (``delta = 0.2``) and test the main ``NUPDOWN`` possibilities, e.g. if there are two extra/missing
+  (``distortion_increment = 0.2``) and test the main ``NUPDOWN`` possibilities, e.g. if there are two extra/missing
   electrons, trial ``NUPDOWN = 0`` (anti-parallel arrangement) and ``NUPDOWN = 2`` (parallel arrangement).
 
 Magnetism
@@ -152,16 +152,16 @@ different choices of AFM orderings, it is recommended to test both equivalent\ :
 each potential polaronic defect state (i.e. when ``NUPDOWN`` is not zero).
 This can be done by 'flipping' the ``MAGMOM`` values (to flip the AFM ordering) by changing the sign of
 each ``MAGMOM`` value for the supercell. If doing this, it is recommended to use a wider distortion mesh
-(``delta = 0.2``) to reduce the number of calculations required, as the testing of both AFM orderings
+(``distortion_increment = 0.2``) to reduce the number of calculations required, as the testing of both AFM orderings
 should allow sufficient coverage of the defect PES with this reduced sampling.
 
 :sup:`‡` = equivalent for the pristine host system, but not for the defect supercell with ``NUPDOWN`` ≠ 0.
 
 
-``neighbour_elements`` Use Cases
+``distorted_elements`` Use Cases
 -------------------------------------
 
-When generating atomic distortions with :code:`ShakeNBreak`, the :code:`neighbour_elements` optional parameter can be
+When generating atomic distortions with :code:`ShakeNBreak`, the :code:`distorted_elements` optional parameter can be
 particularly useful in certain cases if:
 
 - You have a complex multi-cation / multi-anion system, and believe that the most likely distorting species about

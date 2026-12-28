@@ -5,7 +5,7 @@
 #   Cd: 2
 #   Te: -2
 # distortion_increment: 0.1
-# bond_distortions: [-0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+# bond_distortions: [-0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]  # If set, only these are applied, instead of the defaults (from distortion_increment, plus "Dimer" for vacancies)
 # distorted_elements:  # (Default = None, distorts nearest neighbours)
 #   Cd_i_C3v_Cd2.71:  # Name should match the generated defect folder (doped naming unless ``name`` is set, without charge)
 #     Cd
@@ -26,11 +26,11 @@
 # local_rattle: False  # If True, rattle displacements will tail-off as we move away from the defect site. Not recommended as typically worsens performance.
 
 ## CLI arguments can also be specified using the config file:
-# charge: 0  # (Default = None, assumes charge range from -2 to +2)
-# min_charge: -2  # (Default = None, assumes charge range from -2 to +2)
-# max_charge: 2  # (Default = None, assumes charge range from -2 to +2)
-# defect_index: 1 # (Default = None, determines defect position automatically)
-# defect_coords: [0, 0, 0] # (Default = None, determines defect position automatically)
+# charge: 0  # (Default = None, uses the range from 0 to the defect oxidation state, with ``--padding`` on either side)
+# min_charge: -2  # (Default = None, as for ``charge``)
+# max_charge: 2  # (Default = None, as for ``charge``)
+# defect_index: -1  # Lattice site of the interstitial (Default = None, determines defect position automatically)
+# defect_coords: [0.8125, 0.1875, 0.8125]  # Alternative to ``defect_index`` (Default = None, determines defect position automatically)
 # code: VASP
 # name: Cd_i_C3v_Cd2.71  # (Default = None, automatically generated using doped naming)
 # verbose: False

@@ -59,9 +59,12 @@ tests = [
 ]
 docs = [
     "sphinx",
+    "recommonmark",
+    "myst-nb",
     "sphinx-book-theme",
     "sphinx_click",
     "sphinx_design",
+    "sphinx_copybutton",
 ]
 pdf = [
     "pycairo",

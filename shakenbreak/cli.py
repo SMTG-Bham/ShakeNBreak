@@ -34,6 +34,7 @@ def _write_code_input_files(
     code,
     *,
     input_file=None,
+    user_potcar_functional="PBE",
     user_potcar_settings=None,
     pseudopotentials=None,
     verbose=None,
@@ -57,6 +58,7 @@ def _write_code_input_files(
                 )
         return Dist.write_vasp_files(
             verbose=verbose,
+            user_potcar_functional=user_potcar_functional,
             user_potcar_settings=user_potcar_settings,
             user_incar_settings=user_incar_settings,
         )
@@ -88,11 +90,12 @@ def CommandWithConfigFile(
         def invoke(self, ctx):
             config_file = ctx.params[config_file_param_name]
             if config_file is not None:
-                config_data = loadfn(config_file)
+                config_data = loadfn(config_file) or {}  # None if empty (or all commented out)
                 for param, _val in ctx.params.items():
                     if (
                         ctx.get_parameter_source(param) == click.core.ParameterSource.DEFAULT
-                        and param in config_data
+                        and config_data.get(param) is not None
+                        and not isinstance(config_data[param], dict)  # ``defects`` section, not path
                     ):
                         ctx.params[param] = config_data[param]
             return super().invoke(ctx)
@@ -231,7 +234,7 @@ def generate(
     # resolve SnB input imports here to avoid slow imports for snb-run
     from shakenbreak.input import Distortions, _get_defect_entry_from_defect, identify_defect
 
-    user_settings = loadfn(config) if config is not None else {}
+    user_settings = (loadfn(config) or {}) if config is not None else {}
     # Parse POTCARs/pseudopotentials from config file, if specified
     user_potcar_functional = user_settings.pop("POTCAR_FUNCTIONAL", "PBE")
     user_potcar_settings = user_settings.pop("POTCAR", None)
@@ -353,6 +356,7 @@ def generate(
         Dist,
         code,
         input_file=input_file,
+        user_potcar_functional=user_potcar_functional,
         user_potcar_settings=user_potcar_settings,
         pseudopotentials=pseudopotentials,
         verbose=verbose,
@@ -468,7 +472,7 @@ def generate_all(
         # In the config file, user can specify index/frac_coords and charges for each defect
         # This way they also provide the names, that should match either the defect folder names
         # or the defect file names (if they are not organised in folders)
-        user_settings = loadfn(config)
+        user_settings = loadfn(config) or {}
         if user_settings.get("defects"):
             defect_settings = deepcopy(user_settings["defects"])
             user_settings.pop("defects", None)
@@ -651,6 +655,7 @@ def generate_all(
         Dist,
         code,
         input_file=input_file,
+        user_potcar_functional=user_potcar_functional,
         user_potcar_settings=user_potcar_settings,
         pseudopotentials=pseudopotentials,
         verbose=verbose,
@@ -962,6 +967,9 @@ def analyse(defect, path, code, ref_struct, verbose):
     from shakenbreak.analysis import compare_structures, get_energies, get_structures
     from shakenbreak.io import parse_energies
 
+    with contextlib.suppress(ValueError):  # bond distortions are stored as floats (e.g. -0.4)
+        ref_struct = float(ref_struct)
+
     def analyse_single_defect(defect, path, code, ref_struct, verbose):
         if not os.path.exists(f"{path}/{defect}") or not os.path.exists(path):
             orig_defect_name = defect
@@ -997,7 +1005,10 @@ def analyse(defect, path, code, ref_struct, verbose):
         defect_dirs = _parse_defect_dirs(path)
         for defect in defect_dirs:
             print(f"\nAnalysing {defect}...")
-            analyse_single_defect(defect, path, code, ref_struct, verbose)
+            try:
+                analyse_single_defect(defect, path, code, ref_struct, verbose)
+            except KeyError as exc:  # no ``ref_struct`` for this defect (e.g. if fully ionised)
+                warnings.warn(f"{exc.args[0]} Skipping {defect}.")
         return
 
     defect = os.path.normpath(defect)  # remove trailing slash if present

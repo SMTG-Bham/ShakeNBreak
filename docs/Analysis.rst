@@ -106,7 +106,7 @@ was used (if not :code:`VASP`) and other options (what ``metric`` to use for col
 
 .. code:: bash
 
-    $ snb-plot --defect v_Cd_0 --code FHI-aims --path defects_folder --colorbar --ref_struct -0.4 --metric disp --units meV --verbose
+    $ snb-plot --defect v_Cd_0 --code FHI-aims --path defects_folder --colorbar --metric disp --units meV --verbose
 
 Again if we want to plot the results for **all** defects present in a given/current directory, we can
 just run ``snb-plot`` from the top-level directory containing the defect folders.
@@ -142,7 +142,7 @@ For example, if we have the following directory structure
     |--- v_Cd_-1/ <-- Negatively charged Cd vacancy
             |--- Unperturbed
             | ...
-            |--- Bond_Distortion_50% <-- Favourable distortion
+            |--- Bond_Distortion_50.0% <-- Favourable distortion
 
 and two different energy lowering distortion have been identified for the neutral
 (with a distortion of -0.3) and for the negatively charged vacancy
@@ -171,7 +171,7 @@ for the code specified with the flag ``--code`` (default = :code:`VASP`).
     |--- v_Cd_-1/
             |--- Unperturbed
             | ...
-            |--- Bond_Distortion_50% <-- Favourable distortion
+            |--- Bond_Distortion_50.0% <-- Favourable distortion
             |
             |--- Bond_Distortion_-30.0%_from_0 <-- Distortion from the neutral charge state
 
@@ -223,7 +223,7 @@ This command will generate a ``Groundstate`` directory within each defect folder
     |--- v_Cd_-1/
             |--- Unperturbed
             | ...
-            |--- Bond_Distortion_50%
+            |--- Bond_Distortion_50.0%
             |
             |--- Groundstate
                     |--- POSCAR <-- Ground state structure

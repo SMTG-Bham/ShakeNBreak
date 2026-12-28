@@ -1282,9 +1282,9 @@ def write_groundstate_structure(
     output_path: str = ".",
     groundstate_folder: str | None = None,
     groundstate_filename: str | None = None,
-    code: str = "vasp",
     structure_filename: str | None = None,
     verbose: bool = False,
+    code: str = "vasp",
 ) -> None:
     """
     Writes the groundstate structure of each defect (if ``all=True``, default)
@@ -1314,13 +1314,8 @@ def write_groundstate_structure(
             name for ``code`` is used: the input structure name if
             ``groundstate_folder`` is set (e.g. "POSCAR" for VASP,
             "input_structure.xyz" for ASE), otherwise prefixed with
-            "groundstate_" (e.g. "groundstate_POSCAR").
+            ``groundstate_`` (e.g. "groundstate_POSCAR").
             (Default: None)
-        code (:obj:`str`, optional):
-            Code used for the geometry relaxations, used to parse the
-            energies. Supported code names are: "vasp", "espresso", "cp2k",
-            "castep", "fhi-aims" and "ase" (case insensitive).
-            (Default: "vasp")
         structure_filename (:obj:`str`, optional):
             Name of the file to read the structure from. If not set, the
             default output file for ``code`` is used (e.g. "CONTCAR" for
@@ -1329,6 +1324,11 @@ def write_groundstate_structure(
         verbose (:obj:`bool`):
             Whether to print additional information about the generated folders.
             (Default: False)
+        code (:obj:`str`, optional):
+            Code used for the geometry relaxations, used to parse the
+            energies. Supported code names are: "vasp", "espresso", "cp2k",
+            "castep", "fhi-aims" and "ase" (case insensitive).
+            (Default: "vasp")
 
     Returns:
         None

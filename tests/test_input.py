@@ -18,7 +18,7 @@ import pytest
 from ase.build import bulk, make_supercell
 from ase.io import read
 from doped.generation import get_defect_name_from_entry
-from doped.vasp import DefectRelaxSet, _test_potcar_functional_choice
+from doped.vasp import DefectRelaxSet, _test_potcar_functional_choice, default_potcar_dict
 from monty.serialization import dumpfn, loadfn
 from pymatgen.analysis.defects.generators import VacancyGenerator
 from pymatgen.analysis.defects.thermo import DefectEntry
@@ -1139,8 +1139,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file("vac_1_Cd_0/Bond_Distortion_-50.0%/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
         else:  # test POTCAR warning
             print([str(warning.message) for warning in w])
@@ -1254,8 +1253,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file("test_path/vac_1_Cd_0/Bond_Distortion_-50.0%/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
         # Test correct handling of cases where defect folders with the same name have previously
@@ -1740,8 +1738,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file(f"{V_Cd_Bond_Distortion_folder}/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
         else:  # test POTCAR warning
             assert any(
@@ -1770,8 +1767,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file(f"{Int_Cd_2_0_Bond_Distortion_folder}/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
         # check quiet output with verbose=False
@@ -2294,8 +2290,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file(f"{V_Cd_Bond_Distortion_folder}/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
         else:  # test POTCAR warning
             assert any(
@@ -2321,8 +2316,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file(f"{Int_Cd_2_0_Bond_Distortion_folder}/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol]
-                for el_symbol in V_Cd_POSCAR.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in V_Cd_POSCAR.structure.symbol_set
             }
 
     def _check_distortions_centred_on_defect(self, dist, true_frac_coords=None):
@@ -2567,7 +2561,7 @@ class InputTestCase(unittest.TestCase):
             # check if POTCARs have been written:
             potcar = Potcar.from_file(f"{folder_name}/{distortion_folder}/POTCAR")
             assert set(potcar.as_dict()["symbols"]) == {
-                input.default_potcar_dict["POTCAR"][el_symbol] for el_symbol in poscar.structure.symbol_set
+                default_potcar_dict[el_symbol] for el_symbol in poscar.structure.symbol_set
             }
         else:  # test POTCAR warning
             assert any(
@@ -3760,18 +3754,21 @@ class InputTestCase(unittest.TestCase):
         assert "Bond_Distortion_-80.0%" in V_Cd_distortions_dict
         assert "Bond_Distortion_-75.0%" in V_Cd_distortions_dict
 
-    def test_dict_number_electrons_user_unmatched(self):
-        """Test the automatic electron count (and warning) for names not matching the input defects."""
+    def test_unmatched_defect_names(self):
+        """Test the warnings (and automatic electron count) for names not matching the input defects."""
         for name in ["v_Cd_C1_Se2.68", "typo"]:
             with warnings.catch_warnings(record=True) as w:
                 warnings.simplefilter("always")
                 dist = input.Distortions(
                     [self.V_Cd_in_CdSeTe_entry],
                     dict_number_electrons_user={name: 0},
+                    distorted_elements={name: ["Se"]},
                     bond_distortions=[-0.2],
                 )
             typo = name == "typo"
-            assert any("do not match any of the input defects" in str(i.message) for i in w) == typo
+            for arg in ["dict_number_electrons_user", "distorted_elements"]:
+                message = f"in `{arg}` do not match any of the input defects"
+                assert any(message in str(i.message) for i in w) == typo
             charges = dist.apply_distortions()[1]["defects"]["v_Cd_C1_Se2.68"]["charges"]
             assert charges[0]["num_nearest_neighbours"] == (2 if typo else 0)
 

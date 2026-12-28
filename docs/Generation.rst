@@ -15,9 +15,10 @@ for the bulk material (with ``--bulk`` flag) and the defect structure (``--defec
 
     $ snb-generate --bulk bulk_structure.cif --defect vac_1_Cd_POSCAR
 
-Here if you don't specify the charge states, :code:`ShakeNBreak` will assume a default charge range of -2 to +2. To
-specify the defect charge states, we can use ``--min-charge`` and ``--max-charge`` (to specify a range of charge states)
-or ``--charge`` (for a single charge state):
+Here if you don't specify the charge states, :code:`ShakeNBreak` will use the range from 0 to the defect oxidation
+state, with a ``--padding`` (default = 1) on either side (e.g. -3 to +1 for this Cd vacancy). To specify the defect
+charge states, we can use ``--min-charge`` and ``--max-charge`` (to specify a range of charge states) or ``--charge``
+(for a single charge state):
 
 .. code:: bash
 

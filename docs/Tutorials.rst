@@ -57,31 +57,49 @@ their description using the ``--help`` or ``-h`` flag, e.g.:
 
     $ snb-generate --help
 
-    > Usage: snb-generate [OPTIONS]
-    Generate the trial distortions for structure-searching for a given defect.
+    Usage: snb-generate [OPTIONS]
+
+      Generate the trial distortions and input files for structure-searching for a
+      given defect.
+
     Options:
-    -d, --defect FILE               Path to defect structure  [required]
-    -b, --bulk FILE                 Path to bulk structure  [required]
-    -c, --charge INTEGER            Defect charge state
-    --min-charge, --min INTEGER     Minimum defect charge state for which to
-    --max-charge, --max INTEGER     Maximum defect charge state for which to
-                                    generate distortions
-    --defect-index, --idx INTEGER   Index of defect site in defect structure, in
-                                    case auto site-matching fails
-    --defect-coords, --def-coords <FLOAT FLOAT FLOAT>...
-                                    Fractional coordinates of defect site in
-                                    defect structure, in case auto site-matching
-                                    fails. In the form 'x y z' (3 arguments)
-    --code TEXT                     Code to generate relaxation input files for.
-                                    Options: 'VASP', 'CP2K', 'espresso',
-                                    'CASTEP', 'FHI-aims'. Defaults to 'VASP'
-    -n, --name TEXT                 Defect name for folder and metadata
-                                    generation. Defaults to doped scheme
-                                    (see tutorials)
-    --config FILE                   Config file for advanced distortion
-                                    settings. See example
-                                    in/input_files/example_generate_config.yaml
-    -v, --verbose                   Print information about identified defects
-                                    and generated distortions
-    -h, --help                      Show this help message and exit
+      -d, --defect FILE               Path to defect structure  [required]
+      -b, --bulk FILE                 Path to bulk structure  [required]
+      -c, --charge INTEGER            Defect charge state
+      -min, --min-charge INTEGER      Minimum defect charge state for which to
+                                      generate distortions
+      -max, --max-charge INTEGER      Maximum defect charge state for which to
+                                      generate distortions
+      -p, --padding INTEGER           If ``--charge`` or ``--min-charge`` &
+                                      ``--max-charge`` are not set, defect charges
+                                      will be set to the range: 0 - {Defect
+                                      oxidation state}, with a ``--padding`` on
+                                      either side of this range.
+      -idx, --defect-index INTEGER    Index of defect site in defect structure (if
+                                      substitution/interstitial) or bulk structure
+                                      (if vacancy), in case auto site-matching
+                                      fails
+      -def-coords, --defect-coords <FLOAT FLOAT FLOAT>...
+                                      Fractional coordinates of defect site in
+                                      defect structure, in case auto site-matching
+                                      fails. In the form 'x y z' (3 arguments)
+      --code TEXT                     Code to generate relaxation input files for.
+                                      Options: 'VASP', 'CP2K', 'espresso',
+                                      'CASTEP', 'FHI-aims', 'ase'.  [default:
+                                      VASP]
+      -n, --name TEXT                 Defect name for folder and metadata
+                                      generation. Defaults to doped scheme (see
+                                      tutorials).
+      -conf, --config FILE            Config file for advanced distortion
+                                      settings. See example in
+                                      ``shakenbreak/SnB_input_files/example_generate_config.yaml``
+      -inp, --input_file FILE         Input file for the code specified with
+                                      ``--code``, with relaxation parameters to
+                                      override defaults (e.g. ``INCAR`` for
+                                      ``VASP``).
+      -v, --verbose / -nv, --non-verbose
+                                      Print information about identified defects
+                                      and generated distortions. Default (None)
+                                      gives medium level verbosity.
+      -h, --help                      Show this message and exit.
 

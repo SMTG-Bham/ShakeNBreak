@@ -503,7 +503,11 @@ def read_structure_w_ase(
     if not os.path.exists(filename):
         raise FileNotFoundError(f"File {filename} does not exist!")
     try:
-        atoms = read(filename=filename)
+        # ``ASE`` doesn't recognise the ``.next_step`` extension (``FHI-aims``):
+        file_format = "aims" if str(filename).endswith(".next_step") else None
+        with warnings.catch_warnings():  # ignore ``CASTEP`` warnings listed in the output file
+            warnings.filterwarnings("ignore", module="ase.io.castep")
+            atoms = read(filename=filename, format=file_format)
         structure = Structure.from_ase_atoms(atoms)
         structure = structure.get_sorted_structure()  # sort sites by EN
     except Exception as exc:
