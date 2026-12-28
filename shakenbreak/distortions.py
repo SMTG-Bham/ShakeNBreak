@@ -179,7 +179,7 @@ def _get_nns_to_distort(
     if (
         num_nearest_neighbours > 1
         and len([nn_tup for nn_tup in nearest_neighbours if nn_tup[0] <= furthest_nn_to_distort[0] * 1.05])
-        < num_nearest_neighbours - 1
+        > num_nearest_neighbours + 1
     ):
         nearest_neighbour = nearest_neighbours[0]
         # now re-sort by NN distance (to 2 dp), and then distance to first distorted NN (to 2 dp)

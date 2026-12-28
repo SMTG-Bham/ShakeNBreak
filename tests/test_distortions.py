@@ -2,6 +2,7 @@
 Note that most of the tests in ``test_input`` implicitly test these functions.
 """
 
+import itertools
 import os
 import unittest
 import warnings
@@ -154,6 +155,21 @@ class DistortionTestCase(unittest.TestCase):
             "            Distorted Neighbour Distances:\n\t[(0.75, 1, 'H'), (0.75, 2, 'H')]"
         )
 
+    def test_distort_degenerate_case_site_order(self):
+        """
+        Test that the closest (cis) combination of equidistant NNs is distorted, whatever the
+        order of the sites in the structure.
+        """
+        lattice = Lattice.cubic(12.0)
+        square = [[0.35, 0.5, 0.5], [0.5, 0.35, 0.5], [0.65, 0.5, 0.5], [0.5, 0.65, 0.5]]
+        octahedron = [*square, [0.5, 0.5, 0.35], [0.5, 0.5, 0.65]]
+        for coords, step in [(square, 1), (octahedron, 7)]:  # all, and every seventh of 720 orders
+            for frac_coords in list(itertools.permutations(coords))[::step]:
+                structure = Structure(lattice, ["O"] * len(coords), frac_coords)
+                output = distortions.distort(structure, 2, 0.5, frac_coords=np.array([0.5, 0.5, 0.5]))
+                i, j = (atom[0] for atom in output["distorted_atoms"])
+                assert np.isclose(structure.get_distance(i, j), 1.8 * np.sqrt(2))  # 3.6 Å if trans
+
     @patch("builtins.print")
     def test_distort_Int_Cd_2(self, mock_print):
         """Test bond distortion function for Int_Cd_2."""
@@ -164,12 +180,12 @@ class DistortionTestCase(unittest.TestCase):
         assert output["num_distorted_neighbours"] == 2
         assert output["defect_site_index"] == site_index
         assert output.get("defect_frac_coords") is None
-        assert output["distorted_atoms"] == [[9, "Cd"], [21, "Cd"]]
+        assert output["distorted_atoms"] == [[9, "Cd"], [53, "Te"]]
         distortions.distort(self.Int_Cd_2_struc, 2, 0.4, site_index=site_index, verbose=True)
         mock_print.assert_called_with(
             f"\tDefect Site Index / Frac Coords: {site_index}\n"
-            "            Original Neighbour Distances: [(2.71, 9, 'Cd'), (2.71, 21, 'Cd')]\n"
-            "            Distorted Neighbour Distances:\n\t[(1.09, 9, 'Cd'), (1.09, 21, 'Cd')]"
+            "            Original Neighbour Distances: [(2.71, 9, 'Cd'), (2.71, 53, 'Te')]\n"
+            "            Distorted Neighbour Distances:\n\t[(1.09, 9, 'Cd'), (1.09, 53, 'Te')]"
         )
 
         # test correct behaviour with odd parameters input:
@@ -269,7 +285,7 @@ class DistortionTestCase(unittest.TestCase):
         d_min = 0.8 * sorted_distances[len(self.Int_Cd_2_struc) + 20]
 
         rattling_atom_indices = np.arange(0, 64)  # not including index 64 which is Int_Cd_2
-        idx = np.isin(rattling_atom_indices, [9, 21])
+        idx = np.isin(rattling_atom_indices, [9, 53])
         rattling_atom_indices = rattling_atom_indices[~idx]  # removed distorted Cd indices
 
         assert (
