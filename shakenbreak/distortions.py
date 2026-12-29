@@ -184,33 +184,46 @@ def _get_nns_to_distort(
         nn[2]: (getattr(structure[nn[1]].specie, "oxi_state", None) or 0, -np.nan_to_num(Element(nn[2]).X))
         for nn in nearest_neighbours
     }
-    nns_to_distort: list[tuple] = []
 
-    def _get_nn_preference(nn):
-        # most anionic element first, then keep to this element where possible, or otherwise the most
-        # similar (e.g. Sr rather than O after Ti, for V_O in SrTiO3):
-        element_preference = element_character[nn[2]]
-        if nns_to_distort:
-            first_nn_character = element_character[nns_to_distort[0][2]]
-            element_preference = tuple(np.abs(np.subtract(element_preference, first_nn_character)))
+    def _get_equidistant_nns(nns):
+        # compare to the minimum distance, as rounding can split equal distances (e.g. 2.105 Å):
+        min_distance = min(nn[0] for nn in nns)
+        return [nn for nn in nns if nn[0] < min_distance + 0.02]
 
-        # then closest to the NNs already chosen (i.e. cis over trans, fac over mer etc), or furthest from
-        # these if ``favour_furthest``, then closest to the defect, then lowest site index:
-        distance_to_chosen_nns = sum(
-            input_structure_ase.get_distance(nn[1], chosen_nn[1], mic=True) for chosen_nn in nns_to_distort
+    def _get_distance_to_nns(nn, other_nns):  # negative if ``favour_furthest``, as this is minimised
+        return sum(
+            input_structure_ase.get_distance(nn[1], other_nn[1], mic=True) for other_nn in other_nns
         ) * (-1 if favour_furthest else 1)
-        return element_preference, nn[2], round(distance_to_chosen_nns, 2), round(nn[0], 2), nn[1]
 
-    while len(nns_to_distort) < num_nearest_neighbours:  # choose NNs one by one, closest to defect first
-        # get (nearly) equidistant NNs by comparing to the minimum distance, as rounding can split equal
-        # distances (e.g. 2.105 Å):
-        min_distance = min(nn[0] for nn in nearest_neighbours)
-        next_nn = min(
-            (nn for nn in nearest_neighbours if nn[0] < min_distance + 0.02), key=_get_nn_preference
-        )
-        nearest_neighbours.remove(next_nn)
-        nns_to_distort.append(next_nn)
+    def _choose_nns(first_nn):  # choose NNs one by one, closest to defect first
+        chosen_nns = [first_nn]
 
+        def _get_nn_preference(nn):
+            # same element as the first NN where possible, or otherwise the most similar (e.g. Sr rather
+            # than O after Ti, for V_O in SrTiO3), then closest to the NNs already chosen (i.e. cis over
+            # trans, fac over mer etc), or furthest from these if ``favour_furthest``, then closest to the
+            # defect, then lowest site index:
+            element_preference = tuple(
+                np.abs(np.subtract(element_character[nn[2]], element_character[first_nn[2]]))
+            )
+            distance_to_chosen_nns = round(_get_distance_to_nns(nn, chosen_nns), 2)
+            return element_preference, nn[2], distance_to_chosen_nns, round(nn[0], 2), nn[1]
+
+        while len(chosen_nns) < num_nearest_neighbours:
+            remaining_nns = [nn for nn in nearest_neighbours if nn not in chosen_nns]
+            chosen_nns.append(min(_get_equidistant_nns(remaining_nns), key=_get_nn_preference))
+        return chosen_nns[:num_nearest_neighbours]  # empty if 0
+
+    # most anionic element first, trying each equidistant NN of this element as the first choice (as these
+    # may be inequivalent), and taking the set of NNs closest to (or furthest from) each other overall:
+    first_nns = _get_equidistant_nns(nearest_neighbours)
+    first_element = min((element_character[nn[2]], nn[2]) for nn in first_nns)[1]
+    choices = [_choose_nns(nn) for nn in first_nns if nn[2] == first_element]
+    distances = [sum(_get_distance_to_nns(nn, nns[:i]) for i, nn in enumerate(nns)) for nns in choices]
+    nns_to_distort = min(  # if (nearly) equal, then closest to the defect, then lowest site indices
+        [nns for nns, dist in zip(choices, distances, strict=True) if dist < min(distances) + 0.05],
+        key=lambda nns: (round(sum(nn[0] for nn in nns), 2), sorted(nn[1] for nn in nns)),
+    )
     nns_to_distort.sort(key=lambda tup: (round(tup[0], 2), tup[1]))  # by distance (to 2 dp), then index
 
     return nns_to_distort, defect_site_index, input_structure_ase
