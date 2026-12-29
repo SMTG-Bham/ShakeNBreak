@@ -25,7 +25,9 @@ Additionally, the core functionality of the code can be accessed through the com
     * for a specific defect: `snb-generate <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-generate>`_
     * for all defects present in a directory: `snb-generate_all <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-generate-all>`_
 2. Submitting the geometry optimisations to the HPC scheduler:
-    `snb-run <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-run>`_
+    `snb-run <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-run>`_,
+    or running them directly with an MLIP (MACE or NequIP) via ASE:
+    `snb-run-ase <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-run-ase>`_
 3. Parsing of the geometry optimisation results:
     `snb-parse <https://shakenbreak.readthedocs.io/en/latest/shakenbreak.cli.html#snb-parse>`_
 4. Analysis of the energies and structural differences between the relaxed configurations:

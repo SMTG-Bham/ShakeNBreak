@@ -24,6 +24,15 @@ aaa = AseAtomsAdaptor()
 # A YAML comment keeps the energy dictionary compatible with existing readers.
 _CASTEP_CACHE_MARKER = "# ShakeNBreak CASTEP: last SCF energy (eV)"
 
+DEFAULT_STRUCTURE_FILENAMES = {
+    "vasp": "CONTCAR",
+    "espresso": "espresso.out",
+    "cp2k": "cp2k.restart",
+    "fhi-aims": "geometry.in.next_step",
+    "castep": "castep.castep",
+    "ase": "ase_relaxed.xyz",
+}
+
 
 def parse_energies(
     defect: str,
@@ -46,13 +55,13 @@ def parse_energies(
             Defaults to current directory (".").
         code (:obj:`str`):
             Name of ab-initio code used to run the geometry optimisations, case
-            insensitive. Options include: "vasp", "cp2k", "espresso", "castep"
-            and "fhi-aims". Defaults to "vasp".
+            insensitive. Options include: "vasp", "cp2k", "espresso", "castep",
+            "fhi-aims" and "ase". Defaults to "vasp".
         filename (:obj:`str`):
             Filename of the output file, if different from the ShakeNBreak defaults
             that are defined in the default input files:
             (i.e. vasp: "OUTCAR", cp2k: "relax.out", espresso: "espresso.out",
-            castep: "\*.castep" (or "\*.castep.gz"), fhi-aims: "aims.out")
+            castep: "\*.castep" (or "\*.castep.gz"), fhi-aims: "aims.out", ase: "ase_relaxed.xyz")
             Defaults to the ``ShakeNBreak`` default filenames.
         verbose (:obj:`bool`):
             If True, print information about renamed/saved-over files.
@@ -223,6 +232,26 @@ def parse_energies(
                 energy = energy[0][0][0]  # Energy of first match in eV
         return converged, energy, aims_out
 
+    def parse_ase_energy(defect_dir, dist, energy, ase_out):
+        """Parse ASE calculator energies from .xyz files."""
+        converged = False
+        if os.path.exists(
+            os.path.join(defect_dir, dist, "ase_relaxed.xyz")
+        ):  # Default SnB output filename
+            ase_out = os.path.join(defect_dir, dist, "ase_relaxed.xyz")
+        elif filename and os.path.exists(os.path.join(defect_dir, dist, filename)):
+            ase_out = os.path.join(defect_dir, dist, filename)
+        if ase_out:
+            with contextlib.suppress(Exception):  # e.g. empty or truncated file
+                atoms = read(ase_out)
+                converged = atoms.info.get("converged", True)  # assume converged if flag not present
+                if atoms.calc is not None:  # no calculator: no energy in the file
+                    # None if the file has no energy
+                    energy = atoms.calc.get_property("energy", atoms, allow_calculation=False)
+            if energy is None:
+                warnings.warn(f"No energy found in {ase_out} (e.g. empty or incomplete file), skipping")
+        return converged, energy, ase_out
+
     energies = {"distortions": {}}  # maps each distortion to the energy of the optimised structure
 
     if defect == os.path.basename(os.path.normpath(path)) and not os.path.isdir(f"{path}/{defect}"):
@@ -297,6 +326,8 @@ def parse_energies(
             converged, energy, outcar = parse_castep_energy(defect_dir, dist, energy, outcar)
         elif code.lower() in ["fhi-aims", "fhi_aims", "fhiaims"]:
             converged, energy, outcar = parse_fhi_aims_energy(defect_dir, dist, energy, outcar)
+        elif code.lower() == "ase":
+            converged, energy, outcar = parse_ase_energy(defect_dir, dist, energy, outcar)
 
         if _format_distortion_names(dist) != "Label_not_recognized":
             dist_name = _format_distortion_names(dist)
@@ -457,7 +488,9 @@ def read_structure_w_ase(
 ) -> Structure | str:
     """
     Reads a structure from ``QE``/``FHI-aims``/``CP2K``/``CASTEP`` output file,
-    using ``ASE``, and return it as a ``pymatgen`` ``Structure``.
+    or an ASE extended XYZ file, using ``ASE``, and
+    return it as a ``pymatgen`` ``Structure``. Any ``atoms.info`` entries (e.g.
+    ``charge``, ``spin``) are kept in ``Structure.properties``.
 
     Args:
         filename (:obj:`str`):
@@ -485,16 +518,16 @@ def read_structure_w_ase(
 def parse_structure(
     code: str,
     structure_path: str,
-    structure_filename: str,
+    structure_filename: str | None = None,
 ) -> Structure | str:
     """
     Parses the output structure from different codes (VASP, CP2K, Quantum Espresso,
-    CATSEP, FHI-aims) and converts it to a ``pymatgen`` ``Structure`` object.
+    CASTEP, FHI-aims, ase) and converts it to a ``pymatgen`` ``Structure`` object.
 
     Args:
         code (:obj:`str`):
             Code used for geometry optimizations. Valid code names are:
-            "vasp", "espresso", "cp2k", "castep" and "fhi-aims" (case insensitive).
+            "vasp", "espresso", "cp2k", "castep" and "fhi-aims", "ase" (case insensitive).
         structure_path (:obj:`str`):
             Path to directory containing the structure file.
         structure_filename (:obj:`str`):
@@ -507,27 +540,19 @@ def parse_structure(
             - ``Quantum Espresso``: "espresso.out",
             - ``CASTEP``: "castep.castep" (castep output file is used)
             - ``Fhi-AIMS``: "geometry.in.next_step"
+            - ``ase``: "ase_relaxed.xyz"
 
     Returns:
         :obj:`Structure`:
             ``pymatgen`` ``Structure`` object
     """
-    if code.lower() == "vasp":
-        if not structure_filename:
-            structure_filename = "CONTCAR"
-        structure = read_vasp_structure(f"{structure_path}/{structure_filename}")
-    else:
-        if code.lower() == "espresso" and not structure_filename:
-            structure_filename = "espresso.out"
-        elif code.lower() == "cp2k" and not structure_filename:
-            structure_filename = "cp2k.restart"
-        elif code.lower() == "fhi-aims" and not structure_filename:
-            structure_filename = "geometry.in.next_step"
-        elif code.lower() == "castep" and not structure_filename:
-            structure_filename = "castep.castep"
+    if not structure_filename:
+        structure_filename = DEFAULT_STRUCTURE_FILENAMES.get(code.lower())
 
-        structure = read_structure_w_ase(f"{structure_path}/{structure_filename}")
-    return structure
+    filepath = f"{structure_path}/{structure_filename}"
+    if code.lower() == "vasp":
+        return read_vasp_structure(filepath)
+    return read_structure_w_ase(filepath)
 
 
 # Parse code input files
