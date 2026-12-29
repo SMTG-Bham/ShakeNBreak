@@ -765,8 +765,8 @@ class CLITestCase(unittest.TestCase):
         defect_site_index = 0
         assert (
             f"\tDefect Site Index / Frac Coords: {defect_site_index}\n            Original Neighbour"
-            " Distances: [(2.71, 10, 'Cd'), (2.71, 54, 'Te')]\n            Distorted Neighbour"
-            " Distances:\n\t[(1.09, 10, 'Cd'), (1.09, 54, 'Te')]" in result.output
+            " Distances: [(2.71, 38, 'Te'), (2.71, 54, 'Te')]\n            Distorted Neighbour"
+            " Distances:\n\t[(1.09, 38, 'Te'), (1.09, 54, 'Te')]" in result.output
         )
         defect_name = "Cd_i_C3v_Cd2.71"
         assert (
@@ -802,8 +802,8 @@ class CLITestCase(unittest.TestCase):
         assert "--Distortion -60.0%" in result.output
         assert (
             f"\tDefect Site Index / Frac Coords: {defect_site_index}\n            Original Neighbour"
-            " Distances: [(2.71, 10, 'Cd'), (2.71, 54, 'Te')]\n            Distorted Neighbour"
-            " Distances:\n\t[(1.09, 10, 'Cd'), (1.09, 54, 'Te')]" in result.output
+            " Distances: [(2.71, 38, 'Te'), (2.71, 54, 'Te')]\n            Distorted Neighbour"
+            " Distances:\n\t[(1.09, 38, 'Te'), (1.09, 54, 'Te')]" in result.output
         )
         assert (
             Structure.from_file(f"{defect_name}_0/Bond_Distortion_-60.0%/POSCAR")

@@ -238,7 +238,7 @@ class InputTestCase(unittest.TestCase):
         cls.Int_Cd_2_normal_distortion_parameters = {
             "unique_site": cls.Int_Cd_2_dict["unique_site"].frac_coords,
             "num_distorted_neighbours": 2,
-            "distorted_atoms": [[9 + 1, "Cd"], [53 + 1, "Te"]],
+            "distorted_atoms": [[37 + 1, "Te"], [53 + 1, "Te"]],
             # +1 for atom indices because interstitial is added at the beginning of the structure
             "defect_site_index": 0,
         }
@@ -648,8 +648,8 @@ class InputTestCase(unittest.TestCase):
         )  # Shouldn't match because rattling not done yet
 
         rattling_atom_indices = np.arange(0, 64)  # not including index 64 which is Int_Cd_2
-        idx = np.isin(rattling_atom_indices, [9, 53])
-        rattling_atom_indices = rattling_atom_indices[~idx]  # removed distorted Cd indices
+        idx = np.isin(rattling_atom_indices, [37, 53])
+        rattling_atom_indices = rattling_atom_indices[~idx]  # removed distorted Te indices
         output["distorted_structure"] = rattle(  # overwrite with distorted and rattle
             output["distorted_structure"],
             d_min=d_min,
@@ -661,7 +661,7 @@ class InputTestCase(unittest.TestCase):
         Int_Cd_2_distorted_dict["undistorted_structure"].remove_oxidation_states()
         # With pymatgen-analysis-defects, interstitial is added at the beginning
         # (rather than at the end) - so we need to shift all indexes + 1
-        output["distorted_atoms"] = [[10, "Cd"], [54, "Te"]]
+        output["distorted_atoms"] = [[38, "Te"], [54, "Te"]]
         output["defect_site_index"] = 0
         np.testing.assert_equal(Int_Cd_2_distorted_dict, output)
         assert Int_Cd_2_distorted_dict["distorted_structure"] == self.Int_Cd_2_minus0pt6_struc_rattled
@@ -3887,9 +3887,9 @@ class InputTestCase(unittest.TestCase):
             assert _get_mapped_distorted_atoms(
                 displaced_int_cd_struc, te_nn_indices, far_sites_warning=far_sites_warning
             )[1] == [54, 62]
-        assert _get_mapped_distorted_atoms(  # 9 & 53 are nearest to the generated interstitial site (0)
-            "CdTe_Int_Cd_2_-60%_Distortion_Unrattled_POSCAR", [9, 53]
-        )[1] == [10, 54]
+        assert _get_mapped_distorted_atoms(  # 37 & 53 are nearest to the generated interstitial site (0)
+            "CdTe_Int_Cd_2_-60%_Distortion_Unrattled_POSCAR", [37, 53]
+        )[1] == [38, 54]
         # relaxed Te_Cd DX: Te_Cd (63; 1.9 Å from the Cd site) is at index 0 in the generated supercell,
         # and Te 51 is displaced by 1.4 Å:
         _, dx_distorted_atoms = _get_mapped_distorted_atoms(

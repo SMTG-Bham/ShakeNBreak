@@ -1177,12 +1177,15 @@ def distort_and_rattle_defect_entry(
     to "Dimer"; see ``distortions.apply_dimer_distortion()`` for more info.
 
     The nearest neighbours to distort are chosen by taking all sites (or those
-    matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-    by distance to the defect site (rounded to 2 decimal places) and site index, and
-    then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-    non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-    trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-    with distorted NNs closest to each other is chosen.
+    matching ``distorted_element`` / ``distorted_atoms``, if provided), and
+    then taking the ``num_nearest_neighbours`` closest to the defect site. If
+    there are multiple choices of (nearly) equidistant NNs (within 0.02 Å),
+    then the most anionic element is favoured where possible, and then other
+    NNs to distort are preferentially (1) the same element and (2) closer to
+    each other (e.g. cis rather than trans for 2 NNs, or fac rather than mer
+    for 3 NNs, in a 6 NN octahedral coordination), or further from each other
+    for vacancies (i.e. trans or mer; as adjacent NNs are targeted by the
+    ``Dimer`` distortion).
 
     Args:
         defect_entry (:obj:`DefectEntry`):
@@ -1339,12 +1342,15 @@ def apply_snb_distortions(
     more info.
 
     The nearest neighbours to distort are chosen by taking all sites (or those
-    matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-    by distance to the defect site (rounded to 2 decimal places) and site index, and
-    then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-    non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-    trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-    with distorted NNs closest to each other is chosen.
+    matching ``distorted_element`` / ``distorted_atoms``, if provided), and
+    then taking the ``num_nearest_neighbours`` closest to the defect site. If
+    there are multiple choices of (nearly) equidistant NNs (within 0.02 Å),
+    then the most anionic element is favoured where possible, and then other
+    NNs to distort are preferentially (1) the same element and (2) closer to
+    each other (e.g. cis rather than trans for 2 NNs, or fac rather than mer
+    for 3 NNs, in a 6 NN octahedral coordination), or further from each other
+    for vacancies (i.e. trans or mer; as adjacent NNs are targeted by the
+    ``Dimer`` distortion).
 
     Args:
         defect_entry (:obj:`DefectEntry`):
@@ -1529,13 +1535,16 @@ class Distortions:
         neighbours, but to all other atoms in the supercell, however this can be
         controlled with the ``active_atoms`` kwarg (in ``mc_rattle_kwargs``).
 
-        The nearest neighbours to distort are chosen by taking all sites (or those
-        matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-        by distance to the defect site (rounded to 2 decimal places) and site index, and
-        then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-        non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-        trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-        with distorted NNs closest to each other is chosen.
+        The nearest neighbours to distort are chosen by taking all sites (or
+        those matching ``distorted_element`` / ``distorted_atoms``, if
+        provided), and then taking the ``num_nearest_neighbours`` closest to
+        the defect site. If there are multiple choices of (nearly) equidistant
+        NNs (within 0.02 Å), then the most anionic element is favoured where
+        possible, and then other NNs to distort are preferentially (1) the same
+        element and (2) closer to each other (e.g. cis rather than trans for 2
+        NNs, or fac rather than mer for 3 NNs, in a 6 NN octahedral
+        coordination), or further from each other for vacancies (i.e. trans or
+        mer; as adjacent NNs are targeted by the ``Dimer`` distortion).
 
         The bond distortion and rattling approaches are highly customisable via ``kwargs``
         to this class and its methods, so see the argument descriptions for more info.
@@ -2192,13 +2201,16 @@ class Distortions:
         controlled with ``mc_rattle_kwargs``, see the ``distortions.rattle()`` docstring
         for more info.
 
-        The nearest neighbours to distort are chosen by taking all sites (or those
-        matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-        by distance to the defect site (rounded to 2 decimal places) and site index, and
-        then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-        non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-        trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-        with distorted NNs closest to each other is chosen.
+        The nearest neighbours to distort are chosen by taking all sites (or
+        those matching ``distorted_element`` / ``distorted_atoms``, if
+        provided), and then taking the ``num_nearest_neighbours`` closest to
+        the defect site. If there are multiple choices of (nearly) equidistant
+        NNs (within 0.02 Å), then the most anionic element is favoured where
+        possible, and then other NNs to distort are preferentially (1) the same
+        element and (2) closer to each other (e.g. cis rather than trans for 2
+        NNs, or fac rather than mer for 3 NNs, in a 6 NN octahedral
+        coordination), or further from each other for vacancies (i.e. trans or
+        mer; as adjacent NNs are targeted by the ``Dimer`` distortion).
 
         The bond distortion and rattling approaches are highly customisable via ``kwargs``
         to this class and its methods, so see the argument descriptions for more info.
