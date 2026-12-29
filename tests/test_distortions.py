@@ -206,6 +206,31 @@ class DistortionTestCase(unittest.TestCase):
                             expected[-1] = 3.6
                         assert np.allclose(distances, expected, atol=0.03)
 
+    def test_distort_inequivalent_equidistant_NNs(self):
+        """
+        Test that the closest (or furthest, for vacancies) pair of the most
+        anionic element is distorted when the equidistant NNs are inequivalent,
+        whatever the order of the sites in the structure.
+        """
+        angles = np.deg2rad([0, 60, 170, 290, 240])  # closest O pair at 60°, furthest at 170°
+        coords = 6 + 1.8 * np.array([np.cos(angles), np.sin(angles), np.zeros(5)]).T
+        elements = ["O"] * 4 + ["Sn"]  # Sn is closer to (50°), and further from (180°), O than other O
+        for vacancy, angle in [(True, 170), (False, 60)]:
+            for site_order in itertools.permutations(range(5)):
+                structure = Structure(
+                    Lattice.cubic(12),
+                    [elements[i] for i in site_order],
+                    coords[list(site_order)],
+                    coords_are_cartesian=True,
+                )
+                if not vacancy:
+                    structure.append("Mg", [0.5] * 3)
+                site = {"frac_coords": np.array([0.5] * 3)} if vacancy else {"site_index": 5}
+                output = distortions.distort(structure, 2, 0.8, **site)
+                (i, first_element), (j, second_element) = output["distorted_atoms"]
+                assert first_element == second_element == "O"
+                assert np.isclose(structure.get_distance(i, j), 3.6 * np.sin(np.deg2rad(angle / 2)))
+
     def test_distort_equidistant_NNs_elements(self):
         """
         Test that the most anionic element is distorted first when different
