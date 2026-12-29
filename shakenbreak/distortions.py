@@ -8,6 +8,7 @@ from ase.neighborlist import NeighborList
 from pymatgen.core.bonds import get_bond_length
 from pymatgen.core.local_env import CrystalNN, MinimumDistanceNN
 from pymatgen.core.molecule_structure_comparator import CovalentRadius
+from pymatgen.core.periodic_table import Element
 from pymatgen.core.structure import PeriodicNeighbor, Structure
 from pymatgen.util.typing import SpeciesLike
 
@@ -74,18 +75,21 @@ def _get_nns_to_distort(
     frac_coords: np.ndarray | None = None,  # use frac coords for vacancies
     distorted_element: str | list | None = None,
     distorted_atoms: list | None = None,
+    favour_furthest: bool = False,
 ):
     """
-    Convenience function to get the nearest neighbours to distort, based on the input
-    parameters.
+    Convenience function to get the nearest neighbours to distort, based on the
+    input parameters.
 
     The nearest neighbours to distort are chosen by taking all sites (or those
-    matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-    by distance to the defect site (rounded to 2 decimal places) and site index, and
-    then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-    non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-    trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-    with distorted NNs closest to each other is chosen.
+    matching ``distorted_element`` / ``distorted_atoms``, if provided), and
+    then taking the ``num_nearest_neighbours`` closest to the defect site. If
+    there are multiple choices of (nearly) equidistant NNs (within 0.02 Å),
+    then the most anionic element is favoured where possible, and then other
+    NNs to distort are preferentially (1) the same element and (2) closer to
+    each other (e.g. cis rather than trans for 2 NNs, or fac rather than mer
+    for 3 NNs, in a 6 NN octahedral coordination), or further from each other
+    (i.e. trans or mer) if ``favour_furthest``.
 
     Returns a tuple of:
 
@@ -116,6 +120,9 @@ def _get_nns_to_distort(
             List of atom indices to distort, using 0-indexing (i.e. python /
             pymatgen indexing). If None, the closest neighbours to the defect
             will be chosen. (Default: None)
+        favour_furthest (:obj:`bool`):
+            Whether to favour (nearly) equidistant neighbours which are
+            furthest from, rather than closest to, each other. (Default: False)
 
     Returns:
         :obj:`tuple`:
@@ -170,35 +177,41 @@ def _get_nns_to_distort(
         ],
         key=lambda tup: (round(tup[0], 2), tup[1]),  # sort by distance (to 2 dp), then by index
     )
-    furthest_nn_to_distort = nearest_neighbours[num_nearest_neighbours - 1]
 
-    # check if there are non-degenerate combinations of (nearly) equidistant NNs to distort:
-    # non-degenerate combinations only possible when more than one NN to distort, and more than one
-    # equidistant NN _not_ being distorted (e.g. distorting 3 of 4 equidistant NNs does not have
-    # non-degenerate combinations):
-    if (
-        num_nearest_neighbours > 1
-        and len([nn_tup for nn_tup in nearest_neighbours if nn_tup[0] <= furthest_nn_to_distort[0] * 1.05])
-        > num_nearest_neighbours + 1
-    ):
-        nearest_neighbour = nearest_neighbours[0]
-        # now re-sort by NN distance (to 2 dp), and then distance to first distorted NN (to 2 dp)
-        # this is to ensure a deterministic choice in NNs to distort, in cases of degenerate choices of NNs
-        # in terms of distance, but non-degenerate in terms of combination of NNs to distort
-        # e.g. square coordination, indexed clockwise 1-4, then distorting 1 & 2 is different to 1 & 3 (
-        # i.e. cis vs trans essentially); ShakeNBreak default is to favour NNs which are closer to each
-        # other (i.e. favouring cis distortions, and thus dimer/trimer formation or other cluster-type
-        # rebonding)
-        nearest_neighbours = sorted(
-            nearest_neighbours,
-            key=lambda tup: (
-                round(tup[0], 2),
-                round(input_structure_ase.get_distance(nearest_neighbour[1], tup[1], mic=True), 2),
-                tup[1],
-            ),
+    # oxidation state (if set) and electronegativity (0 if no data; e.g. He) of each element, to identify
+    # anions; oxidation state is used first as electronegativity alone can fail (e.g. X(Pb) > X(Te)):
+    element_character = {
+        nn[2]: (getattr(structure[nn[1]].specie, "oxi_state", None) or 0, -np.nan_to_num(Element(nn[2]).X))
+        for nn in nearest_neighbours
+    }
+    nns_to_distort: list[tuple] = []
+
+    def _get_nn_preference(nn):
+        # most anionic element first, then keep to this element where possible, or otherwise the most
+        # similar (e.g. Sr rather than O after Ti, for V_O in SrTiO3):
+        element_preference = element_character[nn[2]]
+        if nns_to_distort:
+            first_nn_character = element_character[nns_to_distort[0][2]]
+            element_preference = tuple(np.abs(np.subtract(element_preference, first_nn_character)))
+
+        # then closest to the NNs already chosen (i.e. cis over trans, fac over mer etc), or furthest from
+        # these if ``favour_furthest``, then closest to the defect, then lowest site index:
+        distance_to_chosen_nns = sum(
+            input_structure_ase.get_distance(nn[1], chosen_nn[1], mic=True) for chosen_nn in nns_to_distort
+        ) * (-1 if favour_furthest else 1)
+        return element_preference, nn[2], round(distance_to_chosen_nns, 2), round(nn[0], 2), nn[1]
+
+    while len(nns_to_distort) < num_nearest_neighbours:  # choose NNs one by one, closest to defect first
+        # get (nearly) equidistant NNs by comparing to the minimum distance, as rounding can split equal
+        # distances (e.g. 2.105 Å):
+        min_distance = min(nn[0] for nn in nearest_neighbours)
+        next_nn = min(
+            (nn for nn in nearest_neighbours if nn[0] < min_distance + 0.02), key=_get_nn_preference
         )
+        nearest_neighbours.remove(next_nn)
+        nns_to_distort.append(next_nn)
 
-    nns_to_distort = nearest_neighbours[:num_nearest_neighbours]  # defect site itself already cut
+    nns_to_distort.sort(key=lambda tup: (round(tup[0], 2), tup[1]))  # by distance (to 2 dp), then index
 
     return nns_to_distort, defect_site_index, input_structure_ase
 
@@ -219,12 +232,15 @@ def distort(
     ``frac_coords`` (for vacancies)).
 
     The nearest neighbours to distort are chosen by taking all sites (or those
-    matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-    by distance to the defect site (rounded to 2 decimal places) and site index, and
-    then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-    non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-    trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-    with distorted NNs closest to each other is chosen.
+    matching ``distorted_element`` / ``distorted_atoms``, if provided), and
+    then taking the ``num_nearest_neighbours`` closest to the defect site. If
+    there are multiple choices of (nearly) equidistant NNs (within 0.02 Å),
+    then the most anionic element is favoured where possible, and then other
+    NNs to distort are preferentially (1) the same element and (2) closer to
+    each other (e.g. cis rather than trans for 2 NNs, or fac rather than mer
+    for 3 NNs, in a 6 NN octahedral coordination), or further from each other
+    for vacancies (i.e. trans or mer; as adjacent NNs are targeted by the
+    ``Dimer`` distortion).
 
     Args:
         structure (:obj:`~pymatgen.core.structure.Structure`):
@@ -266,6 +282,9 @@ def distort(
         frac_coords,
         distorted_element,
         distorted_atoms,  # 0-indexed
+        # opposite NNs for vacancies, where charges localised on NNs repel each other, and dimerisation of
+        # adjacent NNs is already targeted by the ``Dimer`` distortion:
+        favour_furthest=site_index is None,
     )
 
     if distortion_factor < 0:
@@ -701,12 +720,15 @@ def distort_and_rattle(
     to "Dimer"; see ``apply_dimer_distortion()`` for more info.
 
     The nearest neighbours to distort are chosen by taking all sites (or those
-    matching ``distorted_element`` / ``distorted_atoms``, if provided), then sorting
-    by distance to the defect site (rounded to 2 decimal places) and site index, and
-    then taking the first ``num_nearest_neighbours`` of these. If there are multiple
-    non-degenerate combinations of (nearly) equidistant NNs to distort (e.g. cis vs
-    trans when distorting 2 NNs in a 4 NN square coordination), then the combination
-    with distorted NNs closest to each other is chosen.
+    matching ``distorted_element`` / ``distorted_atoms``, if provided), and
+    then taking the ``num_nearest_neighbours`` closest to the defect site. If
+    there are multiple choices of (nearly) equidistant NNs (within 0.02 Å),
+    then the most anionic element is favoured where possible, and then other
+    NNs to distort are preferentially (1) the same element and (2) closer to
+    each other (e.g. cis rather than trans for 2 NNs, or fac rather than mer
+    for 3 NNs, in a 6 NN octahedral coordination), or further from each other
+    for vacancies (i.e. trans or mer; as adjacent NNs are targeted by the
+    ``Dimer`` distortion).
 
     Args:
         structure (:obj:`~pymatgen.core.structure.Structure`):
