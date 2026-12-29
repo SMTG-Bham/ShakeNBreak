@@ -2,6 +2,7 @@
 Note that most of the tests in ``test_input`` implicitly test these functions.
 """
 
+import itertools
 import os
 import unittest
 import warnings
@@ -154,6 +155,141 @@ class DistortionTestCase(unittest.TestCase):
             "            Distorted Neighbour Distances:\n\t[(0.75, 1, 'H'), (0.75, 2, 'H')]"
         )
 
+    def test_distort_equidistant_NNs_site_order(self):
+        """
+        Test that the closest combination of (nearly) equidistant NNs is
+        distorted for occupied sites (cis for 2 NNs and fac for 3 NNs in
+        square/octahedral coordination), and the furthest for vacancies (trans
+        and mer), whatever the order of the sites in the structure.
+        """
+        vectors = np.array([[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]])
+        bond_lengths = {
+            "square": [1.8] * 4,
+            "octahedron": [1.8] * 6,
+            "nearly regular octahedron": [1.8, 1.808, 1.8, 1.808, 1.816, 1.816],  # shortest are trans
+        }
+        for name, num_nns in [
+            ("square", 2),
+            ("octahedron", 2),
+            ("octahedron", 3),
+            ("nearly regular octahedron", 2),
+            ("nearly regular octahedron", 3),
+        ]:
+            coords = 6 + vectors[: len(bond_lengths[name])] * np.array(bond_lengths[name])[:, None]
+            step = 1 if name == "square" else 7  # all 24 site orders, or every 7th of 720
+            for vacancy in [True, False]:
+                with self.subTest(coordination=name, num_nns=num_nns, vacancy=vacancy):
+                    for site_order in list(itertools.permutations(range(len(coords))))[::step]:
+                        structure = Structure(
+                            Lattice.cubic(12),
+                            ["O"] * len(coords),
+                            coords[list(site_order)],
+                            coords_are_cartesian=True,
+                        )
+                        if not vacancy:
+                            structure.append("Mg", [0.5] * 3)
+                        output = distortions.distort(
+                            structure,
+                            num_nns,
+                            0.5,
+                            site_index=None if vacancy else len(coords),
+                            frac_coords=np.array([0.5] * 3) if vacancy else None,
+                        )
+                        indices = [atom[0] for atom in output["distorted_atoms"]]
+                        assert len(indices) == num_nns
+                        distances = sorted(
+                            structure.get_distance(i, j) for i, j in itertools.combinations(indices, 2)
+                        )
+                        # 2.55 Å (1.8 * sqrt(2)) if cis, 3.6 Å if trans (one such pair for vacancies):
+                        expected = [1.8 * np.sqrt(2)] * len(distances)
+                        if vacancy:
+                            expected[-1] = 3.6
+                        assert np.allclose(distances, expected, atol=0.03)
+
+    def test_distort_inequivalent_equidistant_NNs(self):
+        """
+        Test that the closest (or furthest, for vacancies) pair of the most
+        anionic element is distorted when the equidistant NNs are inequivalent,
+        whatever the order of the sites in the structure.
+        """
+        angles = np.deg2rad([0, 60, 170, 290, 240])  # closest O pair at 60°, furthest at 170°
+        coords = 6 + 1.8 * np.array([np.cos(angles), np.sin(angles), np.zeros(5)]).T
+        elements = ["O"] * 4 + ["Sn"]  # Sn is closer to (50°), and further from (180°), O than other O
+        for vacancy, angle in [(True, 170), (False, 60)]:
+            for site_order in itertools.permutations(range(5)):
+                structure = Structure(
+                    Lattice.cubic(12),
+                    [elements[i] for i in site_order],
+                    coords[list(site_order)],
+                    coords_are_cartesian=True,
+                )
+                if not vacancy:
+                    structure.append("Mg", [0.5] * 3)
+                site = {"frac_coords": np.array([0.5] * 3)} if vacancy else {"site_index": 5}
+                output = distortions.distort(structure, 2, 0.8, **site)
+                (i, first_element), (j, second_element) = output["distorted_atoms"]
+                assert first_element == second_element == "O"
+                assert np.isclose(structure.get_distance(i, j), 3.6 * np.sin(np.deg2rad(angle / 2)))
+
+    def test_distort_equidistant_NNs_elements(self):
+        """
+        Test that the most anionic element is distorted first when different
+        elements are equidistant from the defect, and then kept to if possible.
+        """
+
+        def _get_distorted_elements(structure, num_nns, oxidation_states=None, **kwargs):
+            elements = set()
+            for site_order in (range(len(structure)), range(len(structure))[::-1]):
+                reordered_structure = Structure.from_sites([structure[i] for i in site_order])
+                if oxidation_states:
+                    reordered_structure.add_oxidation_state_by_element(oxidation_states)
+                output = distortions.distort(reordered_structure, num_nns, 0.8, **kwargs)
+                elements.add("".join(sorted(atom[1] for atom in output["distorted_atoms"])))
+            assert len(elements) == 1  # independent of site order
+            return elements.pop()
+
+        # tetrahedral interstitial site in rocksalt, equidistant from 4 cations and 4 anions:
+        for cation, anion, a, oxidation_states in [
+            ("Mg", "O", 4.21, None),
+            ("Mg", "O", 4.21, {"Mg": 2, "O": -2}),
+            ("Pb", "Te", 6.46, {"Pb": 2, "Te": -2}),  # Pb has a higher electronegativity than Te
+        ]:
+            rocksalt = Structure.from_spacegroup(
+                "Fm-3m", Lattice.cubic(a), [cation, anion], [[0, 0, 0], [0.5, 0.5, 0.5]]
+            ).make_supercell(2)
+            for num_nns in [1, 2, 3, 4]:
+                assert (
+                    _get_distorted_elements(
+                        rocksalt, num_nns, oxidation_states, frac_coords=np.array([0.125] * 3)
+                    )
+                    == anion * num_nns
+                )
+
+        # 1 anion and 3 cations at 2 Å, where the anion is distorted first and then the cations:
+        coords = [[8, 6, 6], [6, 8, 6], [6, 4, 6], [6, 6, 8]]
+        structure = Structure(
+            Lattice.cubic(12), ["O", "Sn", "Sn", "Sn"], coords, coords_are_cartesian=True
+        )
+        for num_nns, expected in [(1, "O"), (2, "OSn"), (3, "OSnSn"), (4, "OSnSnSn")]:
+            assert _get_distorted_elements(structure, num_nns, frac_coords=np.array([0.5] * 3)) == expected
+
+        # anion vacancy in ABX3 perovskite; 2 B then (equidistant) 4 A and 8 X, where the next NN(s) should
+        # be A rather than X, as the X are bonded to the (distorted) B:
+        for a, elements, oxidation_states in [
+            (3.905, ["Sr", "Ti", "O"], {"Sr": 2, "Ti": 4, "O": -2}),
+            (6.29, ["Cs", "Pb", "I"], {"Cs": 1, "Pb": 2, "I": -1}),
+        ]:
+            perovskite = Structure.from_spacegroup(
+                "Pm-3m", Lattice.cubic(a), elements, [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]]
+            ).make_supercell(3)
+            vac_site = next(site for site in perovskite if site.specie.symbol == elements[2])
+            perovskite.remove(vac_site)
+            for num_nns, expected in [(1, "B"), (2, "BB"), (3, "ABB"), (4, "AABB")]:
+                expected_elements = [{"A": elements[0], "B": elements[1]}[i] for i in expected]
+                assert _get_distorted_elements(
+                    perovskite, num_nns, oxidation_states, frac_coords=vac_site.frac_coords
+                ) == "".join(sorted(expected_elements))
+
     @patch("builtins.print")
     def test_distort_Int_Cd_2(self, mock_print):
         """Test bond distortion function for Int_Cd_2."""
@@ -164,12 +300,12 @@ class DistortionTestCase(unittest.TestCase):
         assert output["num_distorted_neighbours"] == 2
         assert output["defect_site_index"] == site_index
         assert output.get("defect_frac_coords") is None
-        assert output["distorted_atoms"] == [[9, "Cd"], [21, "Cd"]]
+        assert output["distorted_atoms"] == [[37, "Te"], [53, "Te"]]
         distortions.distort(self.Int_Cd_2_struc, 2, 0.4, site_index=site_index, verbose=True)
         mock_print.assert_called_with(
             f"\tDefect Site Index / Frac Coords: {site_index}\n"
-            "            Original Neighbour Distances: [(2.71, 9, 'Cd'), (2.71, 21, 'Cd')]\n"
-            "            Distorted Neighbour Distances:\n\t[(1.09, 9, 'Cd'), (1.09, 21, 'Cd')]"
+            "            Original Neighbour Distances: [(2.71, 37, 'Te'), (2.71, 53, 'Te')]\n"
+            "            Distorted Neighbour Distances:\n\t[(1.09, 37, 'Te'), (1.09, 53, 'Te')]"
         )
 
         # test correct behaviour with odd parameters input:
@@ -269,8 +405,8 @@ class DistortionTestCase(unittest.TestCase):
         d_min = 0.8 * sorted_distances[len(self.Int_Cd_2_struc) + 20]
 
         rattling_atom_indices = np.arange(0, 64)  # not including index 64 which is Int_Cd_2
-        idx = np.isin(rattling_atom_indices, [9, 21])
-        rattling_atom_indices = rattling_atom_indices[~idx]  # removed distorted Cd indices
+        idx = np.isin(rattling_atom_indices, [37, 53])
+        rattling_atom_indices = rattling_atom_indices[~idx]  # removed distorted Te indices
 
         assert (
             distortions.rattle(
@@ -414,7 +550,7 @@ class DistortionTestCase(unittest.TestCase):
         )
         assert output["undistorted_structure"] == self.V_Si_HfSiO_interface_entry.defect_supercell
         assert output["num_distorted_neighbours"] == 2
-        assert output["distorted_atoms"] == [[82, "Si"], [177, "O"]]
+        assert output["distorted_atoms"] == [[89, "Si"], [177, "O"]]
 
         dist_matrix = output["distorted_structure"].distance_matrix.flatten()
         min_dist = np.min(dist_matrix[dist_matrix > 0])
